@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block title %}Settings · BusyBee{% endblock %}
+
+{% block head %}
+  <script defer src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}
+
+{% macro category_select(id) %}
+  <select id="{{ id }}" name="category" required>
+    {% for key, category in categories.items() %}
+      <option value="{{ key }}">{{ category.icon }} {{ category.label }}</option>
+    {% endfor %}
+  </select>
+{% endmacro %}
+
+{% block content %}
+  <h1>Settings</h1>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for kind, message in messages %}
+      <p class="flash flash-{{ kind }}" tabindex="-1" data-flash
+         role="{{ 'alert' if kind == 'error' else 'status' }}">
+        <strong>{{ 'Error:' if kind == 'error' else 'Done:' }}</strong> {{ message }}
+      </p>
+    {% endfor %}
+  {% endwith %}
+
+  <section class="settings-section" aria-labelledby="google-title">
+    <h2 id="google-title">Google Calendar</h2>
+    <p>BusyBee copies events from your primary Google Calendar, from a week ago
+      to 8 weeks ahead. Synced events are read-only here: change them in Google
+      Calendar, then sync again.</p>
+    <p>For now BusyBee only reads from Google. Google will ask you to allow
+      viewing and editing events, so that later the assistant can make changes,
+      and only after you confirm each one.</p>
+
+    {% if not google_configured %}
+      <p class="note">Google sign-in isn't set up yet. Add the OAuth client
+        file named by <code>GOOGLE_CLIENT_SECRETS_FILE</code> in
+        <code>.env</code>, then reload this page.</p>
+    {% elif not google_connected %}
+      <form method="post" action="{{ url_for('settings.google_connect') }}">
+        <button type="submit" class="button-primary">Connect Google Calendar</button>
+      </form>
+    {% else %}
+      <p><strong>Status:</strong> Connected.</p>
+      <form method="post" action="{{ url_for('settings.google_sync_now') }}"
+            class="import-form">
+        <div class="field">
+          <label for="google-category">Category for Google Calendar events</label>
+          {{ category_select('google-category') }}
+        </div>
+        <button type="submit" class="button-primary">Sync now</button>
+      </form>
+      <form method="post" action="{{ url_for('settings.google_disconnect') }}"
+            class="disconnect-form">
+        <button type="submit">Disconnect Google Calendar</button>
+      </form>
+      <p class="muted">Disconnecting deletes BusyBee's access token. Events
+        already synced stay in BusyBee.</p>
+    {% endif %}
+  </section>
+
+  <section class="settings-section" aria-labelledby="import-title">
+    <h2 id="import-title">Import an .ics file</h2>
+    <p>Add events from a calendar file, such as a university timetable export.
+      Imported events are read-only in BusyBee. Recurring and all-day events
+      aren't supported yet and will be skipped.</p>
+
+    <form method="post" action="{{ url_for('settings.import_ics_file') }}"
+          enctype="multipart/form-data" class="import-form">
+      <div class="field">
+        <label for="ics-file">Calendar file (.ics, up to 2 MB)</label>
+        <input id="ics-file" name="ics_file" type="file" accept=".ics,text/calendar" required>
+      </div>
+      <div class="field">
+        <label for="ics-category">Category for imported events</label>
+        {{ category_select('ics-category') }}
+      </div>
+      <button type="submit" class="button-primary">Import events</button>
+    </form>
+  </section>
+{% endblock %}
