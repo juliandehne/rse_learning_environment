@@ -40,9 +40,53 @@ Settings are read from environment variables, with development defaults:
 
 The database is SQLite (`db.sqlite3`, not committed).
 
+## Code upload and LLM grading (Ollama)
+
+Each assignment has a page (`/assignments/<id>/`) with three tabs:
+
+- **Submission:** drag and drop a code file, or click to browse. It must be a UTF-8
+  text file up to `GRAIDE_MAX_UPLOAD_BYTES`. Files go to `media/submissions/`,
+  which is not committed. An assignment can have many submissions.
+- **Grade:** pick a submission (the latest is the default) and click *Start grading*.
+  The course needs a template with at least one criterion. For every criterion,
+  graide sends the aspect, the LLM prompt and the code to a local
+  [Ollama](https://ollama.com) server (`/api/chat` with a JSON schema) and asks for
+  `{"score": 0-10, "justification": "..."}`. The calls run in a background thread,
+  and the Results tab refreshes itself until the run is finished.
+- **Results:** one table per run with aspect, weight, score and justification (and
+  any per-criterion error), plus the weighted total `sum(score·weight)/sum(weight)`
+  out of 10 and as a percentage. You can also view the submitted code there, and
+  past runs are listed. Criteria are copied into the run, so later template edits
+  don't change old results.
+
+Setup:
+
+```bash
+ollama pull llama3.1:8b          # or any other model; then set OLLAMA_MODEL
+python manage.py migrate
+python manage.py runserver
+```
+
+| Variable                  | Default                  | Meaning                                      |
+|---------------------------|--------------------------|----------------------------------------------|
+| `OLLAMA_URL`              | `http://127.0.0.1:11434` | Ollama server                                |
+| `OLLAMA_MODEL`            | `llama3.1:8b`            | model used for grading                       |
+| `OLLAMA_TIMEOUT`          | `300`                    | seconds per criterion call                   |
+| `OLLAMA_NUM_CTX`          | `8192`                   | context window requested from Ollama         |
+| `GRAIDE_MAX_UPLOAD_BYTES` | `1048576` (1 MB)         | upload size limit                            |
+| `GRAIDE_MAX_CODE_CHARS`   | `16000`                  | longer code is shortened (head + tail)       |
+| `GRAIDE_GRADING_SYNC`     | `0`                      | `1` runs grading inline, without a thread    |
+
+If Ollama is not running or the model is missing, the failing criteria show an
+error that says what to do (for example `ollama pull <model>`).
+In DEBUG mode Django also serves `media/` itself. That URL has no access control,
+so the app never links to it; code is shown through the owner-checked page.
+The background thread lives in the web process. A run that is still going when
+the server restarts stays at *running*. Just start a new run.
+
 ## Layout
 
 - `accounts/` – email-based custom user model, sign-up view
-- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`
+- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`, `Submission`, `GradingRun`, `CriterionResult`; `llm.py` (Ollama client), `runner.py` (background grading)
 - `templates/` – HTML pages
 - `config/` – Django project settings and URLs

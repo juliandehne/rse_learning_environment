@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}{{ assignment.name }}{% endblock %}
+{% block content %}
+<style>
+  .tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); margin-bottom:1rem; flex-wrap:wrap; }
+  .tabs a { padding:.5rem .9rem; text-decoration:none; border:1px solid transparent; border-bottom:none;
+    border-radius:6px 6px 0 0; margin-bottom:-1px; color:var(--muted); }
+  .tabs a.active { background:var(--card); border-color:var(--line); color:var(--fg); font-weight:600; }
+  .dropzone { display:block; border:2px dashed var(--line); border-radius:8px; padding:2rem 1rem; text-align:center;
+    cursor:pointer; background:#fafbfc; }
+  .dropzone.over { border-color:var(--accent); background:#eef3ff; }
+  .dropzone input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
+  .dropzone strong { color:var(--accent); }
+  .badge { display:inline-block; padding:.05rem .5rem; border-radius:999px; font-size:.8rem; border:1px solid var(--line); }
+  .badge.done { background:#e6f4ea; border-color:#b7dfc2; }
+  .badge.failed { background:#fde8e6; border-color:#f3b8b3; color:var(--danger); }
+  .badge.running, .badge.pending { background:#fff6e0; border-color:#f0d58a; }
+  .error { color:var(--danger); font-size:.9rem; white-space:pre-wrap; }
+  .total { font-size:1.3rem; font-weight:700; }
+  pre.code { background:#f6f7f9; border:1px solid var(--line); border-radius:6px; padding:.8rem; overflow:auto;
+    max-height:32rem; font-size:.85rem; }
+  td.num { white-space:nowrap; }
+</style>
+
+<p class="muted"><a href="{% url 'grading:course_detail' course.pk %}">{{ course.name }}</a> /</p>
+<h1>Assignment: {{ assignment.name }}</h1>
+<p class="muted">Repository: <a href="{{ assignment.repository_url }}" rel="noopener" target="_blank">{{ assignment.repository_url }}</a></p>
+
+<nav class="tabs">
+  <a href="?tab=submission" class="{% if tab == 'submission' %}active{% endif %}">Submission ({{ submissions|length }})</a>
+  <a href="?tab=grade" class="{% if tab == 'grade' %}active{% endif %}">Grade</a>
+  <a href="?tab=results" class="{% if tab == 'results' %}active{% endif %}">Results ({{ runs|length }})</a>
+</nav>
+
+{% if tab == "submission" %}
+<div class="card">
+  <h2>Upload a code file</h2>
+  <form method="post" enctype="multipart/form-data" action="{% url 'grading:submission_upload' assignment.pk %}" id="upload-form">
+    {% csrf_token %}
+    {{ upload_form.non_field_errors }}
+    <label class="dropzone" id="dropzone" for="{{ upload_form.file.id_for_label }}">
+      {{ upload_form.file }}
+      <div id="dz-text"><strong>Drop a file here</strong> or click to browse</div>
+      <div class="muted">One UTF-8 text/source file, up to {{ max_upload|filesizeformat }}.</div>
+    </label>
+    {{ upload_form.file.errors }}
+    <p id="dz-client-error" class="error" hidden></p>
+    <div class="actions"><button type="submit" id="upload-btn">Upload</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Submissions</h2>
+  {% if submissions %}
+  <div class="scroll"><table>
+    <tr><th>File</th><th>Size</th><th>Uploaded</th><th>By</th></tr>
+    {% for s in submissions %}
+    <tr>
+      <td>{{ s.original_filename }}{% if forloop.first %} <span class="badge">latest</span>{% endif %}</td>
+      <td class="num">{{ s.size|filesizeformat }}</td>
+      <td class="muted">{{ s.uploaded_at|date:"Y-m-d H:i" }}</td>
+      <td class="muted">{{ s.uploaded_by.email|default:"–" }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">Nothing uploaded yet.</p>{% endif %}
+</div>
+
+{% elif tab == "grade" %}
+<div class="card">
+  <h2>Grade with the LLM</h2>
+  {% if not template %}
+    <p>This course has no grading template yet.
+      <a href="{% url 'grading:course_edit' course.pk %}">Assign a template to the course</a> first.</p>
+  {% elif not criteria %}
+    <p>The template <a href="{% url 'grading:template_edit' template.pk %}">{{ template.name }}</a> has no criteria.
+      Add at least one row before grading.</p>
+  {% elif not grade_form %}
+    <p>No submission yet. <a href="?tab=submission">Upload a code file</a> first.</p>
+  {% else %}
+    <p>Template <a href="{% url 'grading:template_edit' template.pk %}">{{ template.name }}</a>:
+      {{ criteria|length }} criteri{{ criteria|length|pluralize:"on,a" }}, one call each to
+      <code>{{ model_name }}</code> on the local Ollama server. This can take a while.</p>
+    <form method="post" action="{% url 'grading:grading_start' assignment.pk %}">
+      {% csrf_token %}
+      {% include "_form_fields.html" with form=grade_form %}
+      <div class="actions"><button type="submit">Start grading</button></div>
+    </form>
+  {% endif %}
+</div>
+{% if criteria %}
+<div class="card">
+  <h2>Criteria</h2>
+  <div class="scroll"><table>
+    <tr><th>Aspect</th><th>Weight</th><th>LLM prompt</th></tr>
+    {% for c in criteria %}<tr><td>{{ c.aspect }}</td><td class="num">{{ c.weight }}</td><td>{{ c.llm_prompt|linebreaksbr }}</td></tr>{% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% else %}{# results #}
+{% if run %}
+<div class="card" id="run" data-status-url="{% url 'grading:run_status' run.pk %}" data-active="{{ run.is_active|yesno:'1,0' }}">
+  <h2>Run #{{ run.pk }} <span class="badge {{ run.status }}">{{ run.get_status_display }}</span></h2>
+  <p class="muted">
+    {{ run.submission.original_filename }} · template “{{ run.template_name }}” · model <code>{{ run.model_name }}</code>
+    · started {{ run.created|date:"Y-m-d H:i:s" }}{% if run.finished %} · finished {{ run.finished|date:"Y-m-d H:i:s" }}{% endif %}
+  </p>
+  {% if run.is_active %}<p id="progress">Grading in progress… this page refreshes automatically. <a href="">Refresh now</a></p>{% endif %}
+  {% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+  {% if run.code_truncated %}<p class="muted">The file was long and was shortened before it was sent to the model.</p>{% endif %}
+
+  <div class="scroll"><table>
+    <tr><th>Aspect</th><th>Weight</th><th>Score</th><th>Justification</th></tr>
+    {% for r in results %}
+    <tr>
+      <td>{{ r.aspect }}</td>
+      <td class="num">{{ r.weight }}</td>
+      <td class="num">{% if r.score is not None %}{{ r.score }} / 10{% elif run.is_active %}<span class="muted">…</span>{% else %}–{% endif %}</td>
+      <td>{{ r.justification|linebreaksbr }}{% if r.error %}<div class="error">{{ r.error }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <tr>
+      <th>Weighted total</th><td></td>
+      <td class="num total" colspan="2">
+        {% if run.total_score is not None %}{{ run.total_score }} / 10 ({{ run.total_percent|floatformat:1 }} %)
+        {% else %}<span class="muted">–</span>{% endif %}
+      </td>
+    </tr>
+  </table></div>
+  {% if code is not None %}
+  <details><summary>View submitted code ({{ run.submission.original_filename }})</summary>
+    <pre class="code">{{ code }}</pre>
+  </details>
+  {% endif %}
+</div>
+{% else %}
+<div class="card"><p class="muted">No grading runs yet. <a href="?tab=grade">Start grading</a>.</p></div>
+{% endif %}
+
+{% if runs %}
+<div class="card">
+  <h2>All runs</h2>
+  <div class="scroll"><table>
+    <tr><th>Run</th><th>Submission</th><th>Model</th><th>Status</th><th>Total</th><th>Started</th></tr>
+    {% for r in runs %}
+    <tr>
+      <td><a href="?tab=results&amp;run={{ r.pk }}">#{{ r.pk }}</a>{% if run and r.pk == run.pk %} <span class="muted">(shown)</span>{% endif %}</td>
+      <td>{{ r.submission.original_filename }}</td>
+      <td><code>{{ r.model_name }}</code></td>
+      <td><span class="badge {{ r.status }}">{{ r.get_status_display }}</span></td>
+      <td class="num">{% if r.total_score is not None %}{{ r.total_score }} / 10{% else %}–{% endif %}</td>
+      <td class="muted">{{ r.created|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Drag-and-drop upload (plain JS; the file input still works on its own without JS).
+  var zone = document.getElementById("dropzone");
+  if (zone) {
+    var input = zone.querySelector("input[type=file]");
+    var text = document.getElementById("dz-text");
+    var err = document.getElementById("dz-client-error");
+    var maxBytes = {{ max_upload }};
+    function show(files) {
+      err.hidden = true;
+      if (!files || !files.length) return;
+      var f = files[0];
+      text.textContent = "Selected: " + f.name + " (" + Math.ceil(f.size / 1024) + " KB)";
+      if (f.size > maxBytes) { err.textContent = "This file is larger than the upload limit."; err.hidden = false; }
+    }
+    ["dragenter", "dragover"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add("over"); });
+    });
+    ["dragleave", "drop"].forEach(function (ev) {
+      zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove("over"); });
+    });
+    zone.addEventListener("drop", function (e) {
+      if (e.dataTransfer && e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(input.files); }
+    });
+    input.addEventListener("change", function () { show(input.files); });
+  }
+
+  // Poll the run status while grading is running; reload once something changed.
+  var run = document.getElementById("run");
+  if (run && run.dataset.active === "1") {
+    var last = null;
+    setInterval(function () {
+      fetch(run.dataset.statusUrl, {credentials: "same-origin"})
+        .then(function (r) { return r.json(); })
+        .then(function (s) {
+          var key = s.status + ":" + s.done;
+          if (last !== null && key !== last) { location.reload(); }
+          last = key;
+          var p = document.getElementById("progress");
+          if (p && s.total) { p.firstChild.textContent = "Grading in progress (" + s.done + " of " + s.total + " criteria)… "; }
+          if (s.status === "done" || s.status === "failed") { location.reload(); }
+        })
+        .catch(function () {});
+    }, 3000);
+  }
+})();
+</script>
+{% endblock %}

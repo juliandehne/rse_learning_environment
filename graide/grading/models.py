@@ -73,3 +73,83 @@ class Assignment(models.Model):
 
     def __str__(self):
         return self.name
+
+
+def submission_upload_to(instance, filename):
+    return f"submissions/assignment_{instance.assignment_id}/{filename}"
+
+
+class Submission(models.Model):
+    """One uploaded code file for an assignment. An assignment can have many."""
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
+    file = models.FileField(upload_to=submission_upload_to, max_length=500)
+    original_filename = models.CharField(max_length=255)
+    size = models.PositiveIntegerField(default=0)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                    related_name="submissions")
+
+    class Meta:
+        ordering = ["-uploaded_at", "-pk"]
+
+    def __str__(self):
+        return self.original_filename
+
+    def read_text(self):
+        """The file content as text (uploads are validated as UTF-8)."""
+        with self.file.open("rb") as fh:
+            return fh.read().decode("utf-8", errors="replace")
+
+
+class GradingRun(models.Model):
+    """One LLM grading pass over a submission. Criteria are snapshotted into CriterionResult rows."""
+
+    PENDING, RUNNING, DONE, FAILED = "pending", "running", "done", "failed"
+    STATUS_CHOICES = [(PENDING, "pending"), (RUNNING, "running"), (DONE, "done"), (FAILED, "failed")]
+
+    submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="runs")
+    template_name = models.CharField(max_length=200)
+    model_name = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    error = models.TextField(blank=True)
+    code_truncated = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True)
+    started = models.DateTimeField(null=True, blank=True)
+    finished = models.DateTimeField(null=True, blank=True)
+    total_score = models.DecimalField("weighted total (0-10)", max_digits=5, decimal_places=2,
+                                      null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created", "-pk"]
+
+    def __str__(self):
+        return f"Run {self.pk} on {self.submission}"
+
+    @property
+    def is_active(self):
+        return self.status in (self.PENDING, self.RUNNING)
+
+    @property
+    def total_percent(self):
+        return None if self.total_score is None else self.total_score * 10
+
+
+class CriterionResult(models.Model):
+    """The LLM's verdict on one criterion. Criterion fields are copied so template edits don't rewrite history."""
+
+    run = models.ForeignKey(GradingRun, on_delete=models.CASCADE, related_name="results")
+    position = models.PositiveIntegerField(default=0)
+    aspect = models.CharField(max_length=300)
+    llm_prompt = models.TextField(blank=True)
+    weight = models.DecimalField(max_digits=6, decimal_places=2)
+    score = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    justification = models.TextField(blank=True)
+    raw_response = models.TextField(blank=True)
+    error = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+
+    def __str__(self):
+        return self.aspect

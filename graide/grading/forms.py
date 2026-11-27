@@ -43,3 +43,43 @@ class AssignmentForm(forms.ModelForm):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["course"].queryset = Course.objects.filter(owner=user)
+
+
+class SubmissionForm(forms.Form):
+    file = forms.FileField(label="Code file")
+
+    def clean_file(self):
+        from django.conf import settings
+        from django.template.defaultfilters import filesizeformat
+
+        f = self.cleaned_data["file"]
+        limit = settings.GRAIDE_MAX_UPLOAD_BYTES
+        if f.size > limit:
+            raise forms.ValidationError(
+                f"“{f.name}” is {filesizeformat(f.size)}; the limit is {filesizeformat(limit)}.")
+        if f.size == 0:
+            raise forms.ValidationError(f"“{f.name}” is empty.")
+        data = f.read()
+        f.seek(0)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+        if text is None or "\x00" in text:
+            raise forms.ValidationError(
+                f"“{f.name}” does not look like a text file. Please upload source code saved as UTF-8 "
+                "(binaries, archives and images are not supported).")
+        return f
+
+
+class StartGradingForm(forms.Form):
+    submission = forms.ModelChoiceField(queryset=None, empty_label=None, label="Submission to grade")
+
+    def __init__(self, *args, assignment, **kwargs):
+        super().__init__(*args, **kwargs)
+        qs = assignment.submissions.all()
+        self.fields["submission"].queryset = qs
+        self.fields["submission"].label_from_instance = (
+            lambda s: f"{s.original_filename} ({s.uploaded_at:%Y-%m-%d %H:%M})")
+        if not self.is_bound and qs:
+            self.initial["submission"] = qs[0].pk

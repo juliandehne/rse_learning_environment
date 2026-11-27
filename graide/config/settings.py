@@ -128,3 +128,20 @@ AUTH_USER_MODEL = 'accounts.User'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'grading:dashboard'
 LOGOUT_REDIRECT_URL = 'login'
+
+# Uploaded files (code submissions). Served by Django only when DEBUG is on.
+MEDIA_URL = 'media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# Code upload limits
+GRAIDE_MAX_UPLOAD_BYTES = int(os.environ.get('GRAIDE_MAX_UPLOAD_BYTES', 1024 * 1024))  # 1 MB
+# Code longer than this is shortened (head + tail) before it is sent to the LLM.
+GRAIDE_MAX_CODE_CHARS = int(os.environ.get('GRAIDE_MAX_CODE_CHARS', 16000))
+# Run grading inline in the request instead of a background thread (used by tests).
+GRAIDE_GRADING_SYNC = os.environ.get('GRAIDE_GRADING_SYNC', '0') == '1'
+
+# Local Ollama server used for LLM grading
+OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.1:8b')
+OLLAMA_TIMEOUT = float(os.environ.get('OLLAMA_TIMEOUT', 300))  # seconds per criterion
+OLLAMA_NUM_CTX = int(os.environ.get('OLLAMA_NUM_CTX', 8192))  # context window requested from Ollama

@@ -24,7 +24,7 @@
     <tr><th>Name</th><th>Repository</th><th>Created</th><th></th></tr>
     {% for a in assignments %}
     <tr>
-      <td>{{ a.name }}</td>
+      <td><a href="{% url 'grading:assignment_detail' a.pk %}">{{ a.name }}</a></td>
       <td><a href="{{ a.repository_url }}" rel="noopener" target="_blank">{{ a.repository_url }}</a></td>
       <td class="muted">{{ a.created|date:"Y-m-d H:i" }}</td>
       <td>

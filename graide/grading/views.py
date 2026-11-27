@@ -1,11 +1,16 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from .forms import AssignmentForm, CourseForm, CriterionFormSet, GradingTemplateForm
-from .models import Assignment, Course, GradingTemplate
+from . import runner
+from .forms import (AssignmentForm, CourseForm, CriterionFormSet, GradingTemplateForm, StartGradingForm,
+                    SubmissionForm)
+from .models import Assignment, Course, GradingRun, GradingTemplate, Submission
 
 
 @login_required
@@ -124,3 +129,93 @@ def assignment_delete(request, pk):
     assignment.delete()
     messages.success(request, "Assignment deleted.")
     return redirect(course)
+
+
+# --- assignment detail: submission / grade / results -----------------------
+
+TABS = ("submission", "grade", "results")
+
+
+def _assignment_for(request, pk):
+    return get_object_or_404(Assignment.objects.select_related("course__template"), pk=pk,
+                             course__owner=request.user)
+
+
+def _detail_url(assignment, **params):
+    query = "&".join(f"{k}={v}" for k, v in params.items())
+    return reverse("grading:assignment_detail", args=[assignment.pk]) + (f"?{query}" if query else "")
+
+
+def _render_assignment(request, assignment, tab=None, upload_form=None, status=200):
+    tab = tab or request.GET.get("tab")
+    submissions = list(assignment.submissions.select_related("uploaded_by"))
+    runs = list(GradingRun.objects.filter(submission__assignment=assignment).select_related("submission"))
+    if tab not in TABS:
+        tab = "results" if runs else "submission"
+    template = assignment.course.template
+    criteria = list(template.criteria.all()) if template else []
+
+    run, code = None, None
+    if tab == "results" and runs:
+        run_id = request.GET.get("run")
+        run = next((r for r in runs if str(r.pk) == run_id), runs[0])
+        try:
+            code = run.submission.read_text()
+        except (OSError, ValueError):
+            code = None
+
+    return render(request, "grading/assignment_detail.html", {
+        "assignment": assignment, "course": assignment.course, "tab": tab,
+        "submissions": submissions, "runs": runs, "run": run,
+        "results": list(run.results.all()) if run else [], "code": code,
+        "template": template, "criteria": criteria,
+        "upload_form": upload_form or SubmissionForm(),
+        "grade_form": StartGradingForm(assignment=assignment) if submissions else None,
+        "max_upload": settings.GRAIDE_MAX_UPLOAD_BYTES, "model_name": settings.OLLAMA_MODEL,
+    }, status=status)
+
+
+@login_required
+def assignment_detail(request, pk):
+    return _render_assignment(request, _assignment_for(request, pk))
+
+
+@login_required
+@require_POST
+def submission_upload(request, pk):
+    assignment = _assignment_for(request, pk)
+    form = SubmissionForm(request.POST, request.FILES)
+    if not form.is_valid():
+        return _render_assignment(request, assignment, tab="submission", upload_form=form, status=400)
+    f = form.cleaned_data["file"]
+    Submission.objects.create(assignment=assignment, file=f, original_filename=f.name[:255],
+                              size=f.size, uploaded_by=request.user)
+    messages.success(request, f"Uploaded “{f.name}”.")
+    return redirect(_detail_url(assignment, tab="grade"))
+
+
+@login_required
+@require_POST
+def grading_start(request, pk):
+    assignment = _assignment_for(request, pk)
+    template = assignment.course.template
+    if template is None or not template.criteria.exists():
+        messages.error(request, "This course needs a grading template with at least one criterion before grading.")
+        return redirect(_detail_url(assignment, tab="grade"))
+    form = StartGradingForm(request.POST, assignment=assignment)
+    if not form.is_valid():
+        messages.error(request, "Upload a submission first, then choose it for grading.")
+        return redirect(_detail_url(assignment, tab="grade"))
+    run = runner.create_run(form.cleaned_data["submission"], template)
+    runner.start_run(run)
+    messages.success(request, f"Grading started with {run.model_name}.")
+    return redirect(_detail_url(assignment, tab="results", run=run.pk))
+
+
+@login_required
+def run_status(request, pk):
+    """Small JSON endpoint polled by the Results tab while a run is active."""
+    run = get_object_or_404(GradingRun, pk=pk, submission__assignment__course__owner=request.user)
+    results = list(run.results.values_list("score", "error"))
+    done = sum(1 for score, error in results if score is not None or error)
+    return JsonResponse({"status": run.status, "done": done, "total": len(results)})
