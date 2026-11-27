@@ -142,6 +142,6 @@ GRAIDE_GRADING_SYNC = os.environ.get('GRAIDE_GRADING_SYNC', '0') == '1'
 
 # Local Ollama server used for LLM grading
 OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
-OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.1:8b')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'qwen3.5:4b')
 OLLAMA_TIMEOUT = float(os.environ.get('OLLAMA_TIMEOUT', 300))  # seconds per criterion
 OLLAMA_NUM_CTX = int(os.environ.get('OLLAMA_NUM_CTX', 8192))  # context window requested from Ollama
