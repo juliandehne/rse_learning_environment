@@ -1,0 +1,80 @@
+### 📁 `views.py` (Django)
+```python
+from django.http import JsonResponse, HttpResponse
+from django.views import View
+import requests
+import json
+
+class CodeReviewView(View):
+    def post(self, request):
+        # Parse JSON data from the request
+        try:
+            data = json.loads(request.body)
+            prompt = data.get("prompt", "")
+            questions = data.get("questions", [])
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON format"}, status=400)
+
+        # Combine code and questions into a single prompt
+        full_prompt = prompt
+        if questions:
+            full_prompt += "\n\n### Questions:\n" + "\n".join(questions)
+
+        # Send to Ollama (or your local LLM)
+        response = requests.post("http://localhost:11434/api/generate", json={
+            "model": "qwen",
+            "prompt": full_prompt,
+            "stream": False
+        })
+
+        if response.status_code != 200:
+            return JsonResponse({"error": "LLM error", "details": response.text}, status=500)
+
+        # Return the LLM's response
+        return JsonResponse({
+            "review": response.json()["response"],
+            "status": "success"
+        })
+```
+
+---
+
+### 📁 `urls.py` (Django)
+```python
+from django.urls import path
+from .views import CodeReviewView
+
+urlpatterns = [
+    path("review/", CodeReviewView.as_view(), name="code-review"),
+]
+```
+
+---
+
+### 📌 Key Differences from Flask
+1. **Routing**: Django uses `urls.py` for routing, while Flask uses decorators.
+2. **View Class**: Django uses a class-based view (`View`) for handling HTTP methods.
+3. **Request Parsing**: Django's `request.body` is parsed as JSON, and errors are handled explicitly.
+4. **Response Handling**: `JsonResponse` is used for structured JSON responses.
+
+---
+
+### 🚀 Example Usage
+To test this endpoint, you can use `curl` or a tool like Postman:
+```bash
+curl -X POST http://localhost:8000/review/ \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "def calculate_flow(rate, time):\n    return rate * time\n\n# What does this function return? Does 
+it handle invalid inputs?",
+    "questions": ["Does this function return an object with a specific schema?", "What are the edge cases?"]
+  }'
+```
+
+---
+
+### 🧠 Notes
+- Ensure the `CodeReviewView` is properly registered in your `urls.py`.
+- The `requests` library is used for interacting with Ollama, so make sure it's installed (`pip install 
+requests`).
+- Error handling is more explicit in Django compared to Flask's `try/except` in routes.
