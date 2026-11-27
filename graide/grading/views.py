@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import runner
+from .builtin import copy_template
 from .forms import (AssignmentForm, CourseForm, CriterionFormSet, GradingTemplateForm, StartGradingForm,
                     SubmissionForm)
 from .models import Assignment, Course, GradingRun, GradingTemplate, Submission
@@ -17,6 +18,7 @@ from .models import Assignment, Course, GradingRun, GradingTemplate, Submission
 def dashboard(request):
     return render(request, "grading/dashboard.html", {
         "templates": GradingTemplate.objects.filter(owner=request.user).prefetch_related("criteria"),
+        "builtin_templates": GradingTemplate.objects.builtin().prefetch_related("criteria"),
         "courses": Course.objects.filter(owner=request.user).select_related("template"),
         "assignments": Assignment.objects.filter(course__owner=request.user).select_related("course")[:10],
     })
@@ -55,7 +57,21 @@ def template_create(request):
 
 @login_required
 def template_edit(request, pk):
-    return _save_template(request, get_object_or_404(GradingTemplate, pk=pk, owner=request.user))
+    template = get_object_or_404(GradingTemplate.objects.visible_to(request.user), pk=pk)
+    if template.is_builtin:
+        # Built-in templates are read-only; users copy them to customise.
+        return render(request, "grading/template_view.html",
+                      {"template": template, "criteria": template.criteria.all()})
+    return _save_template(request, template)
+
+
+@login_required
+@require_POST
+def template_copy(request, pk):
+    source = get_object_or_404(GradingTemplate.objects.visible_to(request.user), pk=pk)
+    copy = copy_template(source, request.user)
+    messages.success(request, f"Copied “{source.name}” to your templates as “{copy.name}”.")
+    return redirect(copy)
 
 
 @login_required

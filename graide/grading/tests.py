@@ -93,3 +93,48 @@ class GradingFlowTests(TestCase):
         foreign = GradingTemplate.objects.create(owner=self.other, name="theirs")
         self.client.post(reverse("grading:course_create"), {"name": "c", "template": foreign.pk})
         self.assertFalse(Course.objects.exists())
+
+
+class BuiltinTemplateTests(TestCase):
+    """The "Python Scientific Code" template is auto-loaded from criteria.db on migrate."""
+
+    def setUp(self):
+        from .builtin import PYTHON_SCIENTIFIC_KEY, read_criteria
+        self.rows = read_criteria()
+        self.template = GradingTemplate.objects.get(builtin_key=PYTHON_SCIENTIFIC_KEY)
+        self.user = get_user_model().objects.create_user(email="b@example.org", password="pw-12345-x")
+        self.client.force_login(self.user)
+
+    def test_loaded_from_criteria_db(self):
+        self.assertEqual(self.template.name, "Python Scientific Code")
+        self.assertIsNone(self.template.owner)
+        crit = list(self.template.criteria.all())
+        self.assertEqual(len(crit), len(self.rows))
+        self.assertGreater(len(crit), 0)
+        self.assertEqual(crit[0].aspect, self.rows[0]["name"])
+        self.assertEqual(crit[0].llm_prompt, self.rows[0]["prompt_example"])
+
+    def test_loader_is_idempotent(self):
+        from .builtin import load_python_scientific_template
+        load_python_scientific_template()
+        load_python_scientific_template()
+        self.assertEqual(GradingTemplate.objects.builtin().count(), 1)
+        self.assertEqual(self.template.criteria.count(), len(self.rows))
+
+    def test_visible_read_only_and_copyable(self):
+        r = self.client.get(reverse("grading:dashboard"))
+        self.assertContains(r, "Python Scientific Code")
+        r = self.client.get(reverse("grading:template_edit", args=[self.template.pk]))
+        self.assertContains(r, "Copy to my templates")
+        self.assertNotContains(r, "Save template")
+        r = self.client.post(reverse("grading:template_delete", args=[self.template.pk]))
+        self.assertEqual(r.status_code, 404)
+        r = self.client.post(reverse("grading:template_copy", args=[self.template.pk]))
+        copy = GradingTemplate.objects.get(owner=self.user)
+        self.assertRedirects(r, copy.get_absolute_url())
+        self.assertEqual(copy.criteria.count(), len(self.rows))
+
+    def test_selectable_for_course(self):
+        r = self.client.post(reverse("grading:course_create"), {"name": "RSE 101", "template": self.template.pk})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Course.objects.get(name="RSE 101").template, self.template)

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ template.name }}{% endblock %}
+{% block content %}
+<h1>Template: {{ template.name }} <span class="muted">(built-in)</span></h1>
+
+<div class="card">
+  <p class="muted">This template is provided for everyone and loaded automatically from
+  <code>criteria.db</code> (Scientific-Python repo-review checks). It cannot be edited here —
+  select it directly for a course, or copy it to adapt aspects, prompts and weightings.</p>
+  <div class="actions">
+    <form method="post" action="{% url 'grading:template_copy' template.pk %}">
+      {% csrf_token %}<button>Copy to my templates</button>
+    </form>
+    <a class="btn secondary" href="{% url 'grading:dashboard' %}">Back</a>
+  </div>
+</div>
+
+<div class="card scroll">
+  <table>
+    <thead>
+      <tr><th style="width:22%">RSE code quality aspect</th><th style="width:40%">LLM prompt</th>
+          <th style="width:30%">Comment</th><th style="width:8%">Weighting</th></tr>
+    </thead>
+    <tbody>
+      {% for c in criteria %}
+      <tr><td>{{ c.aspect }}</td><td>{{ c.llm_prompt|linebreaksbr }}</td>
+          <td class="muted">{{ c.comment|linebreaksbr }}</td><td>{{ c.weight }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

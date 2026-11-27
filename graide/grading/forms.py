@@ -32,7 +32,7 @@ class CourseForm(forms.ModelForm):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["template"].queryset = GradingTemplate.objects.filter(owner=user)
+        self.fields["template"].queryset = GradingTemplate.objects.visible_to(user)
 
 
 class AssignmentForm(forms.ModelForm):

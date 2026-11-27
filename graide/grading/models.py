@@ -3,13 +3,28 @@ from django.db import models
 from django.urls import reverse
 
 
+class GradingTemplateQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """The user's own templates plus all built-in ones."""
+        return self.filter(models.Q(owner=user) | models.Q(owner__isnull=True))
+
+    def builtin(self):
+        return self.filter(owner__isnull=True)
+
+
 class GradingTemplate(models.Model):
     """A reusable grading rubric: a table of RSE code quality aspects."""
 
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="grading_templates")
+    # owner is NULL for built-in templates, which every user can see and copy but not edit.
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="grading_templates",
+                              null=True, blank=True)
+    builtin_key = models.CharField(max_length=100, unique=True, null=True, blank=True, editable=False,
+                                   help_text="Stable key of a built-in template, set by the loader.")
     name = models.CharField(max_length=200)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)
+
+    objects = GradingTemplateQuerySet.as_manager()
 
     class Meta:
         ordering = ["name"]
@@ -20,6 +35,10 @@ class GradingTemplate(models.Model):
 
     def get_absolute_url(self):
         return reverse("grading:template_edit", args=[self.pk])
+
+    @property
+    def is_builtin(self):
+        return self.owner_id is None
 
     @property
     def total_weight(self):

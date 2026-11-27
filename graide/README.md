@@ -40,6 +40,21 @@ Settings are read from environment variables, with development defaults:
 
 The database is SQLite (`db.sqlite3`, not committed).
 
+## Built-in template: Python Scientific Code
+
+Every installation gets a read-only template **Python Scientific Code**, loaded
+automatically after each `manage.py migrate` from `criteria.db` (see
+[README_criteria.md](README_criteria.md)): one row per Scientific-Python
+repo-review check (PY, PP, PC, GH, MY, RF, RTD; 63 rows). Mapping: `name` →
+aspect, `prompt_example` → LLM prompt, `[category] def` → comment, weight 1.
+
+- It shows on the dashboard under *Built-in templates* and can be selected for
+  any course. To adapt it, use **Copy to my templates**.
+- After editing `criteria.db`, refresh it with `python manage.py load_builtin_templates`
+  (or just run `migrate`). The path can be overridden with the `GRAIDE_CRITERIA_DB` setting.
+- Note: these prompts ask for PASS/FAIL against a repository file listing,
+  while the grader currently sends one uploaded file and asks for a 0–10 score.
+
 ## Code upload and LLM grading (Ollama)
 
 Each assignment has a page (`/assignments/<id>/`) with three tabs:

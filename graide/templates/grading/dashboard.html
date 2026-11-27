@@ -19,6 +19,20 @@
   </table></div>
   {% else %}<p class="muted">No templates yet.</p>{% endif %}
   <div class="actions"><a class="btn" href="{% url 'grading:template_create' %}">New template</a></div>
+  {% if builtin_templates %}
+  <h3>Built-in templates</h3>
+  <div class="scroll"><table>
+    <tr><th>Name</th><th>Aspects</th><th>Total weight</th><th></th></tr>
+    {% for t in builtin_templates %}
+    <tr>
+      <td><a href="{% url 'grading:template_edit' t.pk %}">{{ t.name }}</a></td>
+      <td>{{ t.criteria.all|length }}</td>
+      <td>{{ t.total_weight }}</td>
+      <td><form method="post" action="{% url 'grading:template_copy' t.pk %}">{% csrf_token %}<button class="secondary">Copy</button></form></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
 </div>
 
 <div class="card">
