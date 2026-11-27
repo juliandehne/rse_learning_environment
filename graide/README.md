@@ -60,6 +60,38 @@ aspect, `prompt_example` → LLM prompt, `[category] def` → comment, weight 1.
   so they are skipped unless an agent backend is configured.
 - The model is told to answer PASS with 10 and FAIL with 0.
 
+## Built-in template: Recursion: Deep Sum (showcase)
+
+A second built-in template is read from a Markdown file,
+[code_snippets/idea01-recursion/template.md](code_snippets/idea01-recursion/template.md).
+The file has an H1 title and one table `Aspect | Level | Weight | LLM prompt | Comment`,
+and each row becomes one criterion. Further Markdown templates are registered in
+`MARKDOWN_TEMPLATES` in `grading/builtin.py`.
+
+Its nine criteria cover all four analysis levels:
+
+| Level | Criteria |
+|-------|----------|
+| single file | base cases, progress toward the base case, return values propagated, no global state, input not mutated, explicit type checks |
+| repository | tricky edge cases (needs execution) |
+| file tree | tests are included |
+| git history | developed in small steps |
+
+The matching example assignment, with the student task, reference tests and two
+example submissions, is in
+[code_snippets/idea01-recursion/assignment.md](code_snippets/idea01-recursion/assignment.md).
+To set it up for a user:
+
+```bash
+python manage.py load_showcase --user teacher@example.org
+```
+
+This creates the course *Showcase: Recursion* and the assignment *Deep Sum of a
+Nested List*. The assignment repository is
+[rse_learning_environment](https://github.com/juliandehne/rse_learning_environment),
+and `reference_solution.py` and `flawed_solution.py` are uploaded as submissions.
+Running the command again changes nothing.
+
 ## Analysis levels
 
 Every criterion is analysed along one of four paths:

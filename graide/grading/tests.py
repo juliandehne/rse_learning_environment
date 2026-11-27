@@ -115,10 +115,10 @@ class BuiltinTemplateTests(TestCase):
         self.assertEqual(crit[0].llm_prompt, self.rows[0]["prompt_example"])
 
     def test_loader_is_idempotent(self):
-        from .builtin import load_python_scientific_template
+        from .builtin import PYTHON_SCIENTIFIC_KEY, load_python_scientific_template
         load_python_scientific_template()
         load_python_scientific_template()
-        self.assertEqual(GradingTemplate.objects.builtin().count(), 1)
+        self.assertEqual(GradingTemplate.objects.filter(builtin_key=PYTHON_SCIENTIFIC_KEY).count(), 1)
         self.assertEqual(self.template.criteria.count(), len(self.rows))
 
     def test_visible_read_only_and_copyable(self):
