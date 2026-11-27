@@ -110,7 +110,7 @@ class UploadAndGradingTests(TestCase):
         self.submit()
         scores = {"Testing": Decimal("8"), "Docs": Decimal("5")}
 
-        def fake(aspect, llm_prompt, code, filename="", model=None):
+        def fake(aspect, llm_prompt, code, filename="", model=None, level="single_file"):
             self.assertIn("def add", code)
             self.assertEqual(model, "test-model:1b")
             return {"score": scores[aspect], "justification": f"ok {aspect}", "raw": "{}"}
@@ -158,7 +158,7 @@ class UploadAndGradingTests(TestCase):
         run = GradingRun.objects.get()
         self.assertEqual(run.status, GradingRun.DONE)
         self.assertEqual(run.total_score, Decimal("4.00"))  # only the scored criterion counts
-        self.assertIn("1 of 2 criteria failed", run.error)
+        self.assertIn("1 of 2 graded criteria failed", run.error)
         testing = run.results.get(aspect="Testing")
         self.assertIsNone(testing.score)
         self.assertIn("ollama pull test-model:1b", testing.error)

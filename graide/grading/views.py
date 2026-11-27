@@ -229,9 +229,22 @@ def grading_start(request, pk):
 
 
 @login_required
+@require_POST
+def run_stop(request, pk):
+    run = get_object_or_404(GradingRun.objects.select_related("submission__assignment"), pk=pk,
+                            submission__assignment__course__owner=request.user)
+    if runner.request_stop(run):
+        messages.info(request, f"Run #{run.pk} stopped. The criterion being graded right now still finishes; "
+                               "the rest are not graded.")
+    else:
+        messages.info(request, f"Run #{run.pk} had already finished.")
+    return redirect(_detail_url(run.submission.assignment, tab="results", run=run.pk))
+
+
+@login_required
 def run_status(request, pk):
     """Small JSON endpoint polled by the Results tab while a run is active."""
     run = get_object_or_404(GradingRun, pk=pk, submission__assignment__course__owner=request.user)
-    results = list(run.results.values_list("score", "error"))
-    done = sum(1 for score, error in results if score is not None or error)
+    results = list(run.results.values_list("score", "error", "skipped"))
+    done = sum(1 for score, error, skipped in results if score is not None or error or skipped)
     return JsonResponse({"status": run.status, "done": done, "total": len(results)})

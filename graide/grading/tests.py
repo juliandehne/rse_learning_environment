@@ -12,7 +12,7 @@ def rows_payload(rows, initial=0):
     data = {"rows-TOTAL_FORMS": str(len(rows)), "rows-INITIAL_FORMS": str(initial),
             "rows-MIN_NUM_FORMS": "0", "rows-MAX_NUM_FORMS": "1000"}
     for i, row in enumerate(rows):
-        for key, value in row.items():
+        for key, value in {"analysis_level": "single_file", **row}.items():
             data[f"rows-{i}-{key}"] = value
     return data
 
