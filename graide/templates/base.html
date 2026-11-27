@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}graide{% endblock %} · graide</title>
+  <style>
+    :root { --fg:#1d2330; --muted:#5f6b7a; --line:#d9dee5; --bg:#f6f7f9; --card:#fff; --accent:#2f5fd0; --danger:#b3261e; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+    header { background:var(--card); border-bottom:1px solid var(--line); }
+    header .wrap { display:flex; gap:1rem; align-items:center; justify-content:space-between; }
+    header a.brand { font-weight:700; text-decoration:none; color:var(--fg); font-size:1.15rem; }
+    nav { display:flex; gap:.9rem; align-items:center; flex-wrap:wrap; }
+    .wrap { max-width:1100px; margin:0 auto; padding:.9rem 16px; }
+    a { color:var(--accent); }
+    h1 { font-size:1.5rem; margin:.5rem 0 1rem; }
+    h2 { font-size:1.15rem; margin:1.5rem 0 .5rem; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1rem 1.2rem; margin-bottom:1rem; }
+    .muted { color:var(--muted); }
+    table { width:100%; border-collapse:collapse; }
+    th, td { text-align:left; vertical-align:top; padding:.45rem .5rem; border-bottom:1px solid var(--line); }
+    th { font-size:.85rem; color:var(--muted); font-weight:600; }
+    input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], select, textarea {
+      width:100%; padding:.4rem .5rem; border:1px solid var(--line); border-radius:5px; font:inherit; background:#fff; }
+    textarea { resize:vertical; }
+    .btn, button { display:inline-block; padding:.45rem .9rem; border-radius:5px; border:1px solid var(--accent);
+      background:var(--accent); color:#fff; font:inherit; cursor:pointer; text-decoration:none; }
+    .btn.secondary, button.secondary { background:#fff; color:var(--accent); }
+    .btn.danger, button.danger { background:#fff; color:var(--danger); border-color:var(--danger); }
+    .inline { display:inline; }
+    .messages { list-style:none; padding:0; }
+    .messages li { background:#e8efff; border:1px solid #c4d3fb; padding:.5rem .8rem; border-radius:5px; margin-bottom:.4rem; }
+    .errorlist { color:var(--danger); margin:.2rem 0; padding-left:1rem; font-size:.9rem; }
+    .form-row { margin-bottom:.8rem; }
+    .form-row label { display:block; font-weight:600; margin-bottom:.2rem; }
+    .narrow { max-width:420px; }
+    .scroll { overflow-x:auto; }
+    .actions { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:1rem; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="{% url 'grading:dashboard' %}">graide</a>
+    <nav>
+      {% if user.is_authenticated %}
+        <a href="{% url 'grading:dashboard' %}">Dashboard</a>
+        <a href="{% url 'grading:template_create' %}">New template</a>
+        <a href="{% url 'grading:course_create' %}">New course</a>
+        <a href="{% url 'grading:assignment_create' %}">New assignment</a>
+        <span class="muted">{{ user.email }}</span>
+        <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="secondary">Log out</button></form>
+      {% else %}
+        <a href="{% url 'login' %}">Log in</a>
+        <a href="{% url 'signup' %}">Sign up</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  {% if messages %}<ul class="messages">{% for m in messages %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

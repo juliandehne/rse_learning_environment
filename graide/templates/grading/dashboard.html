@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="card">
+  <h2>Templates</h2>
+  {% if templates %}
+  <div class="scroll"><table>
+    <tr><th>Name</th><th>Aspects</th><th>Total weight</th><th>Updated</th></tr>
+    {% for t in templates %}
+    <tr>
+      <td><a href="{% url 'grading:template_edit' t.pk %}">{{ t.name }}</a></td>
+      <td>{{ t.criteria.all|length }}</td>
+      <td>{{ t.total_weight }}</td>
+      <td class="muted">{{ t.updated|date:"Y-m-d H:i" }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No templates yet.</p>{% endif %}
+  <div class="actions"><a class="btn" href="{% url 'grading:template_create' %}">New template</a></div>
+</div>
+
+<div class="card">
+  <h2>Courses</h2>
+  {% if courses %}
+  <div class="scroll"><table>
+    <tr><th>Name</th><th>Template</th></tr>
+    {% for c in courses %}
+    <tr>
+      <td><a href="{% url 'grading:course_detail' c.pk %}">{{ c.name }}</a></td>
+      <td>{% if c.template %}{{ c.template.name }}{% else %}<span class="muted">none</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No courses yet.</p>{% endif %}
+  <div class="actions"><a class="btn" href="{% url 'grading:course_create' %}">New course</a></div>
+</div>
+
+<div class="card">
+  <h2>Recent assignments</h2>
+  {% if assignments %}
+  <div class="scroll"><table>
+    <tr><th>Name</th><th>Course</th><th>Repository</th></tr>
+    {% for a in assignments %}
+    <tr>
+      <td>{{ a.name }}</td>
+      <td><a href="{% url 'grading:course_detail' a.course.pk %}">{{ a.course.name }}</a></td>
+      <td><a href="{{ a.repository_url }}" rel="noopener" target="_blank">{{ a.repository_url }}</a></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No assignments yet.</p>{% endif %}
+  <div class="actions"><a class="btn" href="{% url 'grading:assignment_create' %}">New assignment</a></div>
+</div>
+{% endblock %}

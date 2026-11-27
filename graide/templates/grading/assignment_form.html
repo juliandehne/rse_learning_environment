@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}New assignment{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>New assignment</h1>
+  <form method="post">
+    {% csrf_token %}
+    {% include "_form_fields.html" %}
+    <div class="actions">
+      <button>Create assignment</button>
+      <a class="btn secondary" href="{% url 'grading:dashboard' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

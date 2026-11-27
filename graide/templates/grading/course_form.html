@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if course %}Edit {{ course.name }}{% else %}New course{% endif %}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{% if course %}Edit course{% else %}New course{% endif %}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {% include "_form_fields.html" %}
+    <div class="actions">
+      <button>Save course</button>
+      <a class="btn secondary" href="{% if course %}{% url 'grading:course_detail' course.pk %}{% else %}{% url 'grading:dashboard' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

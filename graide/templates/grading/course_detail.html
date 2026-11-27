@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ course.name }}{% endblock %}
+{% block content %}
+<h1>Course: {{ course.name }}</h1>
+
+<div class="card">
+  <p>Template:
+    {% if course.template %}<a href="{% url 'grading:template_edit' course.template.pk %}">{{ course.template.name }}</a>
+    {% else %}<span class="muted">none assigned</span>{% endif %}
+  </p>
+  <div class="actions">
+    <a class="btn secondary" href="{% url 'grading:course_edit' course.pk %}">Edit course</a>
+    <form class="inline" method="post" action="{% url 'grading:course_delete' course.pk %}"
+          onsubmit="return confirm('Delete this course and all its assignments?');">
+      {% csrf_token %}<button class="danger">Delete course</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Assignments</h2>
+  {% if assignments %}
+  <div class="scroll"><table>
+    <tr><th>Name</th><th>Repository</th><th>Created</th><th></th></tr>
+    {% for a in assignments %}
+    <tr>
+      <td>{{ a.name }}</td>
+      <td><a href="{{ a.repository_url }}" rel="noopener" target="_blank">{{ a.repository_url }}</a></td>
+      <td class="muted">{{ a.created|date:"Y-m-d H:i" }}</td>
+      <td>
+        <form class="inline" method="post" action="{% url 'grading:assignment_delete' a.pk %}"
+              onsubmit="return confirm('Delete this assignment?');">
+          {% csrf_token %}<button class="danger">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No assignments yet.</p>{% endif %}
+  <div class="actions"><a class="btn" href="{% url 'grading:assignment_create' %}?course={{ course.pk }}">New assignment</a></div>
+</div>
+{% endblock %}

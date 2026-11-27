@@ -1,0 +1,18 @@
+from django.urls import path
+
+from . import views
+
+app_name = "grading"
+
+urlpatterns = [
+    path("", views.dashboard, name="dashboard"),
+    path("templates/new/", views.template_create, name="template_create"),
+    path("templates/<int:pk>/", views.template_edit, name="template_edit"),
+    path("templates/<int:pk>/delete/", views.template_delete, name="template_delete"),
+    path("courses/new/", views.course_create, name="course_create"),
+    path("courses/<int:pk>/", views.course_detail, name="course_detail"),
+    path("courses/<int:pk>/edit/", views.course_edit, name="course_edit"),
+    path("courses/<int:pk>/delete/", views.course_delete, name="course_delete"),
+    path("assignments/new/", views.assignment_create, name="assignment_create"),
+    path("assignments/<int:pk>/delete/", views.assignment_delete, name="assignment_delete"),
+]

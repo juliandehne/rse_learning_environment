@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{% if template.pk %}{{ template.name }}{% else %}New template{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if template.pk %}Template: {{ template.name }}{% else %}New template{% endif %}</h1>
+
+<form method="post" class="card">
+  {% csrf_token %}
+  <div class="narrow">{% include "_form_fields.html" %}</div>
+
+  {{ formset.management_form }}
+  {{ formset.non_form_errors }}
+  <div class="scroll">
+  <table id="criteria">
+    <thead>
+      <tr>
+        <th style="width:22%">RSE code quality aspect</th>
+        <th style="width:36%">LLM prompt</th>
+        <th style="width:28%">Comment</th>
+        <th style="width:8%">Weighting</th>
+        <th style="width:6%">Delete</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in formset %}
+      <tr class="criterion-row">
+        <td>{{ f.id }}{{ f.aspect }}{{ f.aspect.errors }}</td>
+        <td>{{ f.llm_prompt }}{{ f.llm_prompt.errors }}</td>
+        <td>{{ f.comment }}{{ f.comment.errors }}</td>
+        <td>{{ f.weight }}{{ f.weight.errors }}</td>
+        <td>{{ f.DELETE }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <template id="empty-row">
+    <tr class="criterion-row">
+      <td>{{ formset.empty_form.id }}{{ formset.empty_form.aspect }}</td>
+      <td>{{ formset.empty_form.llm_prompt }}</td>
+      <td>{{ formset.empty_form.comment }}</td>
+      <td>{{ formset.empty_form.weight }}</td>
+      <td>{{ formset.empty_form.DELETE }}</td>
+    </tr>
+  </template>
+
+  <div class="actions">
+    <button type="button" class="secondary" id="add-row">+ Add row</button>
+    <button type="submit">Save template</button>
+    <a class="btn secondary" href="{% url 'grading:dashboard' %}">Back</a>
+  </div>
+</form>
+
+{% if template.pk %}
+<form method="post" action="{% url 'grading:template_delete' template.pk %}"
+      onsubmit="return confirm('Delete this template? Courses using it will keep their assignments but lose the template link.');">
+  {% csrf_token %}<button class="danger">Delete template</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("add-row").addEventListener("click", function () {
+    const total = document.getElementById("id_rows-TOTAL_FORMS");
+    const index = parseInt(total.value, 10);
+    const html = document.getElementById("empty-row").innerHTML.replace(/__prefix__/g, index);
+    document.querySelector("#criteria tbody").insertAdjacentHTML("beforeend", html);
+    total.value = index + 1;
+  });
+</script>
+{% endblock %}
