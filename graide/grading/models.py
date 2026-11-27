@@ -99,10 +99,15 @@ def submission_upload_to(instance, filename):
 
 
 class Submission(models.Model):
-    """One uploaded code file for an assignment. An assignment can have many."""
+    """One uploaded code file or repository snapshot for an assignment."""
+
+    SOURCE_UPLOAD = "upload"
+    SOURCE_REPOSITORY = "repository"
+    SOURCE_CHOICES = [(SOURCE_UPLOAD, "uploaded file"), (SOURCE_REPOSITORY, "GitHub repository")]
 
     assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
-    file = models.FileField(upload_to=submission_upload_to, max_length=500)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_UPLOAD)
+    file = models.FileField(upload_to=submission_upload_to, max_length=500, blank=True, null=True)
     original_filename = models.CharField(max_length=255)
     size = models.PositiveIntegerField(default=0)
     uploaded_at = models.DateTimeField(auto_now_add=True)
@@ -115,8 +120,14 @@ class Submission(models.Model):
     def __str__(self):
         return self.original_filename
 
+    @property
+    def is_repository(self):
+        return self.source == self.SOURCE_REPOSITORY
+
     def read_text(self):
-        """The file content as text (uploads are validated as UTF-8)."""
+        """The uploaded file as text; repository snapshots have no uploaded file."""
+        if not self.file:
+            return ""
         with self.file.open("rb") as fh:
             return fh.read().decode("utf-8", errors="replace")
 
@@ -137,7 +148,14 @@ class GradingRun(models.Model):
     started = models.DateTimeField(null=True, blank=True)
     finished = models.DateTimeField(null=True, blank=True)
     total_score = models.DecimalField("weighted total (0-10)", max_digits=5, decimal_places=2,
-                                      null=True, blank=True)
+                                       null=True, blank=True)
+    use_repository = models.BooleanField(default=False)
+    repository_url = models.URLField(max_length=500, blank=True)
+    repository_commit = models.CharField(max_length=40, blank=True)
+    repository_error = models.TextField(blank=True)
+    repository_evidence = models.TextField(blank=True)
+    repository_truncated = models.BooleanField(default=False)
+    repository_files = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-created", "-pk"]

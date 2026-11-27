@@ -29,6 +29,7 @@
 <nav class="tabs">
   <a href="?tab=submission" class="{% if tab == 'submission' %}active{% endif %}">Submission ({{ submissions|length }})</a>
   <a href="?tab=grade" class="{% if tab == 'grade' %}active{% endif %}">Grade</a>
+  <a href="?tab=review" class="{% if tab == 'review' %}active{% endif %}">Review</a>
   <a href="?tab=results" class="{% if tab == 'results' %}active{% endif %}">Results ({{ runs|length }})</a>
 </nav>
 
@@ -56,7 +57,7 @@
     <tr><th>File</th><th>Size</th><th>Uploaded</th><th>By</th></tr>
     {% for s in submissions %}
     <tr>
-      <td>{{ s.original_filename }}{% if forloop.first %} <span class="badge">latest</span>{% endif %}</td>
+      <td>{% if s.is_repository %}Repository: {% endif %}{{ s.original_filename }}{% if forloop.first %} <span class="badge">latest</span>{% endif %}</td>
       <td class="num">{{ s.size|filesizeformat }}</td>
       <td class="muted">{{ s.uploaded_at|date:"Y-m-d H:i" }}</td>
       <td class="muted">{{ s.uploaded_by.email|default:"–" }}</td>
@@ -75,17 +76,32 @@
   {% elif not criteria %}
     <p>The template <a href="{% url 'grading:template_edit' template.pk %}">{{ template.name }}</a> has no criteria.
       Add at least one row before grading.</p>
-  {% elif not grade_form %}
-    <p>No submission yet. <a href="?tab=submission">Upload a code file</a> first.</p>
   {% else %}
     <p>Template <a href="{% url 'grading:template_edit' template.pk %}">{{ template.name }}</a>:
       {{ criteria|length }} criteri{{ criteria|length|pluralize:"on,a" }}, one call each to
       <code>{{ model_name }}</code> on the local Ollama server. This can take a while.</p>
+    {% if repository_error %}<p class="error">{{ repository_error }}</p>{% endif %}
+    {% if repository_url %}
+    <h3>Grade the GitHub repository</h3>
+    <p class="muted">No upload needed. Grade bounded history and source files from
+      <code>{{ repository_url }}</code> directly.</p>
+    <form method="post" action="{% url 'grading:grading_start_repository' assignment.pk %}">
+      {% csrf_token %}
+      <div class="actions"><button type="submit">Grade repository</button></div>
+    </form>
+    {% endif %}
+    {% if submissions %}
+    <h3>Grade an uploaded file</h3>
+    <p class="muted">Optionally include bounded evidence from the assignment's public GitHub repository.
+      If the repository cannot be read, grading falls back to the uploaded file.</p>
     <form method="post" action="{% url 'grading:grading_start' assignment.pk %}">
       {% csrf_token %}
       {% include "_form_fields.html" with form=grade_form %}
       <div class="actions"><button type="submit">Start grading</button></div>
     </form>
+    {% else %}
+    <p class="muted">No uploaded file yet. <a href="?tab=submission">Upload one</a> to grade an individual file.</p>
+    {% endif %}
   {% endif %}
 </div>
 {% if criteria %}
@@ -98,16 +114,55 @@
 </div>
 {% endif %}
 
+{% elif tab == "review" %}
+<div class="card">
+  <h2>Ask the LLM about a submission</h2>
+  {% if not submissions %}
+    <p>No submission yet. <a href="?tab=submission">Upload a code file</a> first.</p>
+  {% else %}
+    <p>Review a submitted file with <code>{{ model_name }}</code> on the local Ollama server.
+      Add instructions, questions, or both. This can take a while.</p>
+    <form method="post" action="{% url 'grading:assignment_review' assignment.pk %}">
+      {% csrf_token %}
+      {% include "_form_fields.html" with form=review_form %}
+      <div class="actions"><button type="submit">Review</button></div>
+    </form>
+  {% endif %}
+</div>
+{% if review_text is not None %}
+<div class="card">
+  <h2>Review</h2>
+  {% if review_truncated %}<p class="muted">The file was long and was shortened before it was sent to the model.</p>{% endif %}
+  <p>{{ review_text|linebreaksbr }}</p>
+  {% if review_source is not None %}
+  <details><summary>View reviewed code</summary>
+    <pre class="code">{{ review_source }}</pre>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
 {% else %}{# results #}
 {% if run %}
 <div class="card" id="run" data-status-url="{% url 'grading:run_status' run.pk %}" data-active="{{ run.is_active|yesno:'1,0' }}">
   <h2>Run #{{ run.pk }} <span class="badge {{ run.status }}">{{ run.get_status_display }}</span></h2>
   <p class="muted">
-    {{ run.submission.original_filename }} · template “{{ run.template_name }}” · model <code>{{ run.model_name }}</code>
+    {% if run.submission.is_repository %}Repository: {% endif %}{{ run.submission.original_filename }} · template “{{ run.template_name }}” · model <code>{{ run.model_name }}</code>
     · started {{ run.created|date:"Y-m-d H:i:s" }}{% if run.finished %} · finished {{ run.finished|date:"Y-m-d H:i:s" }}{% endif %}
   </p>
   {% if run.is_active %}<p id="progress">Grading in progress… this page refreshes automatically. <a href="">Refresh now</a></p>{% endif %}
   {% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+  {% if run.use_repository %}
+  <p class="muted">
+    Repository <code>{{ run.repository_url }}</code>
+    {% if run.repository_commit %}· commit <code>{{ run.repository_commit|slice:":12" }}</code>{% endif %}
+    · {{ run.repository_files|length }} files included{% if run.repository_truncated %} · evidence shortened{% endif %}
+  </p>
+  {% if run.repository_error %}<p class="error">Repository evidence unavailable: {{ run.repository_error }}{% if run.submission.is_repository %} There is no uploaded file to grade.{% else %} Graded the uploaded file only.{% endif %}</p>{% endif %}
+  {% if run.repository_evidence %}<details><summary>View repository evidence</summary>
+    <pre class="code">{{ run.repository_evidence }}</pre>
+  </details>{% endif %}
+  {% endif %}
   {% if run.code_truncated %}<p class="muted">The file was long and was shortened before it was sent to the model.</p>{% endif %}
 
   <div class="scroll"><table>

@@ -15,7 +15,8 @@ from django.conf import settings
 
 SYSTEM_PROMPT = (
     "You are a strict but fair reviewer of research software. You assess exactly one "
-    "code quality aspect of the submitted file and nothing else. Answer only with a JSON "
+    "code quality aspect of the submitted file (when supplied) and bounded repository evidence "
+    "(when supplied), and nothing else. Answer only with a JSON "
     'object of the form {"score": <number 0-10>, "justification": "<2-4 sentences>"}. '
     "0 means the aspect is absent or very poor, 10 means excellent."
 )
@@ -28,6 +29,18 @@ RESPONSE_SCHEMA = {
         "justification": {"type": "string"},
     },
     "required": ["score", "justification"],
+}
+
+REVIEW_SYSTEM_PROMPT = (
+    "You are a helpful reviewer of research software. Review the submitted code, answer the "
+    "reviewer's instructions and questions, and be specific about concrete strengths and issues. "
+    'Answer only with a JSON object of the form {"review": "<2-6 sentences>"}.'
+)
+
+REVIEW_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {"review": {"type": "string"}},
+    "required": ["review"],
 }
 
 
@@ -53,13 +66,17 @@ def truncate_code(code, limit=None):
     return f"{code[:head]}\n\n... [{omitted} characters omitted] ...\n\n{code[-tail:]}", True
 
 
-def build_messages(aspect, llm_prompt, code, filename=""):
+def build_messages(aspect, llm_prompt, code, filename="", repository_evidence=""):
     instructions = llm_prompt.strip() or "(no specific instructions: use your own judgement for this aspect)"
+    repository_section = ""
+    if repository_evidence:
+        repository_section = f"\n\nRepository evidence:\n{repository_evidence}\n"
     user = (
         f"Code quality aspect: {aspect}\n\n"
         f"Grading instructions:\n{instructions}\n\n"
         f"Submitted file: {filename or '(unnamed)'}\n"
-        f"```\n{code}\n```\n\n"
+        f"```\n{code}\n```\n"
+        f"{repository_section}\n"
         'Respond with JSON only: {"score": 0-10, "justification": "..."}'
     )
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
@@ -134,8 +151,48 @@ def parse_grade(content):
     return score, str(data.get("justification", "")).strip()
 
 
-def grade_criterion(aspect, llm_prompt, code, filename="", model=None):
+def grade_criterion(aspect, llm_prompt, code, filename="", model=None, repository_evidence=""):
     """Grade one criterion. Returns dict(score, justification, raw); raises LLMError."""
-    raw = chat(build_messages(aspect, llm_prompt, code, filename), model=model)
+    raw = chat(build_messages(aspect, llm_prompt, code, filename, repository_evidence), model=model)
     score, justification = parse_grade(raw)
     return {"score": score, "justification": justification, "raw": raw}
+
+
+def build_review_messages(prompt, questions, code, filename=""):
+    instructions = (prompt or "").strip() or "(no specific instructions: give a general code review)"
+    questions = questions or []
+    if isinstance(questions, str):
+        questions = questions.splitlines()
+    question_lines = [str(q).strip() for q in questions if str(q).strip()]
+    questions_text = "\n".join(f"- {q}" for q in question_lines) or "(none)"
+    user = (
+        f"Review instructions:\n{instructions}\n\n"
+        f"Questions:\n{questions_text}\n\n"
+        f"Submitted file: {filename or '(unnamed)'}\n"
+        f"```\n{code}\n```\n\n"
+        'Respond with JSON only: {"review": "..."}'
+    )
+    return [{"role": "system", "content": REVIEW_SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def parse_review(content):
+    try:
+        data = json.loads(content)
+    except (TypeError, ValueError):
+        match = re.search(r"\{.*\}", content or "", re.S)
+        try:
+            data = json.loads(match.group(0)) if match else None
+        except ValueError:
+            data = None
+    if not isinstance(data, dict):
+        raise LLMError("The model did not return valid JSON.", raw=content)
+    review = data.get("review")
+    if not isinstance(review, str) or not review.strip():
+        raise LLMError("The model's JSON has no review text.", raw=content)
+    return review.strip()
+
+
+def review_code(prompt, questions, code, filename="", model=None):
+    raw = chat(build_review_messages(prompt, questions, code, filename), model=model,
+               fmt=REVIEW_RESPONSE_SCHEMA)
+    return {"review": parse_review(raw), "raw": raw}

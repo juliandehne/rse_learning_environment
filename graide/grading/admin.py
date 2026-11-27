@@ -26,8 +26,8 @@ class AssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(Submission)
 class SubmissionAdmin(admin.ModelAdmin):
-    list_display = ("original_filename", "assignment", "size", "uploaded_by", "uploaded_at")
-    list_filter = ("assignment__course",)
+    list_display = ("original_filename", "source", "assignment", "size", "uploaded_by", "uploaded_at")
+    list_filter = ("assignment__course", "source")
 
 
 class CriterionResultInline(admin.TabularInline):
@@ -37,6 +37,7 @@ class CriterionResultInline(admin.TabularInline):
 
 @admin.register(GradingRun)
 class GradingRunAdmin(admin.ModelAdmin):
-    list_display = ("pk", "submission", "template_name", "model_name", "status", "total_score", "created")
-    list_filter = ("status", "model_name")
+    list_display = ("pk", "submission", "template_name", "model_name", "status", "total_score",
+                    "use_repository", "repository_commit", "created")
+    list_filter = ("status", "model_name", "use_repository")
     inlines = [CriterionResultInline]

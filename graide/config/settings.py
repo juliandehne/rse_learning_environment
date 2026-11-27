@@ -142,6 +142,16 @@ GRAIDE_GRADING_SYNC = os.environ.get('GRAIDE_GRADING_SYNC', '0') == '1'
 
 # Local Ollama server used for LLM grading
 OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
-OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'llama3.1:8b')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'phi:2.7b')
 OLLAMA_TIMEOUT = float(os.environ.get('OLLAMA_TIMEOUT', 300))  # seconds per criterion
 OLLAMA_NUM_CTX = int(os.environ.get('OLLAMA_NUM_CTX', 8192))  # context window requested from Ollama
+
+GITHUB_HOSTS = [host.strip() for host in os.environ.get('GITHUB_HOSTS', 'github.com').split(',') if host.strip()]
+GIT_EXECUTABLE = os.environ.get('GIT_EXECUTABLE', 'git')
+GIT_CLONE_TIMEOUT = float(os.environ.get('GIT_CLONE_TIMEOUT', 120))
+GIT_COMMAND_TIMEOUT = float(os.environ.get('GIT_COMMAND_TIMEOUT', 30))
+GRAIDE_REPO_MAX_COMMITS = int(os.environ.get('GRAIDE_REPO_MAX_COMMITS', 50))
+GRAIDE_REPO_MAX_FILES = int(os.environ.get('GRAIDE_REPO_MAX_FILES', 10))
+GRAIDE_REPO_FILE_CHARS = int(os.environ.get('GRAIDE_REPO_FILE_CHARS', 2000))
+GRAIDE_REPO_EVIDENCE_CHARS = int(os.environ.get('GRAIDE_REPO_EVIDENCE_CHARS', 8000))
+GRAIDE_REPO_TEMP_ROOT = os.environ.get('GRAIDE_REPO_TEMP_ROOT') or None

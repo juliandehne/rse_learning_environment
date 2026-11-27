@@ -7,8 +7,8 @@ A small Django web app for grading RSE assignments.
   *RSE code quality aspect*, plus an *LLM prompt*, a *comment* and a
   *weighting*. Rows can be added, edited and deleted in the browser.
 - **Courses:** a course has a name and (optionally) one of your templates.
-- **Assignments:** an assignment is a database entry with a name, a
-  repository link and the course it belongs to.
+- **Assignments:** an assignment is a database entry with a name, a public
+  HTTPS GitHub repository link and the course it belongs to.
 
 Every user sees only their own templates, courses and assignments.
 
@@ -57,17 +57,25 @@ aspect, `prompt_example` → LLM prompt, `[category] def` → comment, weight 1.
 
 ## Code upload and LLM grading (Ollama)
 
-Each assignment has a page (`/assignments/<id>/`) with three tabs:
+Each assignment has a page (`/assignments/<id>/`) with four tabs:
 
 - **Submission:** drag and drop a code file, or click to browse. It must be a UTF-8
   text file up to `GRAIDE_MAX_UPLOAD_BYTES`. Files go to `media/submissions/`,
   which is not committed. An assignment can have many submissions.
-- **Grade:** pick a submission (the latest is the default) and click *Start grading*.
-  The course needs a template with at least one criterion. For every criterion,
-  graide sends the aspect, the LLM prompt and the code to a local
-  [Ollama](https://ollama.com) server (`/api/chat` with a JSON schema) and asks for
+- **Grade:** click *Grade repository* to grade the assignment's GitHub URL without
+  uploading anything, or pick an uploaded submission (the latest is the default)
+  and click *Start grading*. The course needs a template with at least one
+  criterion. When grading an upload you can opt in to *Include repository
+  evidence* to add bounded GitHub history and file content to each criterion.
+  For every criterion, graide sends the aspect, the LLM prompt, the code (when
+  present) and repository evidence to a local [Ollama](https://ollama.com) server
+  (`/api/chat` with a JSON schema) and asks for
   `{"score": 0-10, "justification": "..."}`. The calls run in a background thread,
   and the Results tab refreshes itself until the run is finished.
+- **Review:** ask the local model about one uploaded submission. Enter review
+  instructions, questions (one per line), or both; graide sends the code and your
+  questions to `/api/chat` and shows the returned review. This is a single call and
+  is not stored as a grading run.
 - **Results:** one table per run with aspect, weight, score and justification (and
   any per-criterion error), plus the weighted total `sum(score·weight)/sum(weight)`
   out of 10 and as a percentage. You can also view the submitted code there, and
@@ -77,6 +85,7 @@ Each assignment has a page (`/assignments/<id>/`) with three tabs:
 Setup:
 
 ```bash
+git --version                    # required for optional repository evidence
 ollama pull llama3.1:8b          # or any other model; then set OLLAMA_MODEL
 python manage.py migrate
 python manage.py runserver
@@ -91,6 +100,15 @@ python manage.py runserver
 | `GRAIDE_MAX_UPLOAD_BYTES` | `1048576` (1 MB)         | upload size limit                            |
 | `GRAIDE_MAX_CODE_CHARS`   | `16000`                  | longer code is shortened (head + tail)       |
 | `GRAIDE_GRADING_SYNC`     | `0`                      | `1` runs grading inline, without a thread    |
+| `GITHUB_HOSTS`            | `github.com`             | comma-separated allowed GitHub hosts         |
+| `GIT_EXECUTABLE`          | `git`                    | git command used for repository evidence     |
+| `GIT_CLONE_TIMEOUT`       | `120`                    | seconds allowed for `git clone`              |
+| `GIT_COMMAND_TIMEOUT`     | `30`                     | seconds per git metadata command             |
+| `GRAIDE_REPO_MAX_COMMITS` | `50`                     | commits and clone depth included             |
+| `GRAIDE_REPO_MAX_FILES`   | `10`                     | tracked files included                       |
+| `GRAIDE_REPO_FILE_CHARS`  | `2000`                   | characters per included file                 |
+| `GRAIDE_REPO_EVIDENCE_CHARS` | `8000`                | total repository evidence sent to the model  |
+| `GRAIDE_REPO_TEMP_ROOT`   | system temp              | parent directory for short-lived checkouts   |
 
 If Ollama is not running or the model is missing, the failing criteria show an
 error that says what to do (for example `ollama pull <model>`).
@@ -99,9 +117,29 @@ so the app never links to it; code is shown through the owner-checked page.
 The background thread lives in the web process. A run that is still going when
 the server restarts stays at *running*. Just start a new run.
 
+## Repository evidence
+
+Assignment repository links are validated as public HTTPS GitHub URLs of the form
+`https://github.com/owner/repo`. On the Grade tab, *Grade repository* runs the
+model on the repository alone with no upload. For uploaded submissions,
+*Include repository evidence* is opt-in. Either way, graide clones the repository
+with a bounded depth, records the commit SHA, reads a deterministic selection of
+safe UTF-8 tracked files, formats a shortened commit history, and sends that
+evidence to the model. The evidence is part of the same score and weighted total;
+nothing is stored after the run except the bounded text and provenance on the
+`GradingRun` and a repository-only `Submission` marker.
+
+Binary files, symlinks, secret-like filenames and contributor email addresses are
+excluded. Checkouts are temporary and removed even when cloning fails. If an
+uploaded file was supplied, a repository failure records an error and grading
+falls back to that file; a repository-only run fails instead of grading nothing.
+Repository contents and commit messages are sent to your local Ollama server, so
+only grade repositories you are comfortable submitting to that model.
+
 ## Layout
 
 - `accounts/` – email-based custom user model, sign-up view
-- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`, `Submission`, `GradingRun`, `CriterionResult`; `llm.py` (Ollama client), `runner.py` (background grading)
+- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`, `Submission`, `GradingRun`, `CriterionResult`; `llm.py` (Ollama client), `runner.py` (background grading), `repository.py` (GitHub evidence service)
+- `github.py` – bounded git clone/history/file toolkit used by `grading/repository.py`
 - `templates/` – HTML pages
 - `config/` – Django project settings and URLs

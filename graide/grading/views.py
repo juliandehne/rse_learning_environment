@@ -7,11 +7,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import runner
+from . import llm, runner
 from .builtin import copy_template
-from .forms import (AssignmentForm, CourseForm, CriterionFormSet, GradingTemplateForm, StartGradingForm,
-                    SubmissionForm)
+from .forms import (AssignmentForm, CodeReviewForm, CourseForm, CriterionFormSet, GradingTemplateForm,
+                    StartGradingForm, SubmissionForm)
 from .models import Assignment, Course, GradingRun, GradingTemplate, Submission
+from .repository import RepositoryError, validate_github_url
 
 
 @login_required
@@ -149,7 +150,7 @@ def assignment_delete(request, pk):
 
 # --- assignment detail: submission / grade / results -----------------------
 
-TABS = ("submission", "grade", "results")
+TABS = ("submission", "grade", "review", "results")
 
 
 def _assignment_for(request, pk):
@@ -162,7 +163,8 @@ def _detail_url(assignment, **params):
     return reverse("grading:assignment_detail", args=[assignment.pk]) + (f"?{query}" if query else "")
 
 
-def _render_assignment(request, assignment, tab=None, upload_form=None, status=200):
+def _render_assignment(request, assignment, tab=None, upload_form=None, review_form=None,
+                       review_text=None, review_source=None, review_truncated=False, status=200):
     tab = tab or request.GET.get("tab")
     submissions = list(assignment.submissions.select_related("uploaded_by"))
     runs = list(GradingRun.objects.filter(submission__assignment=assignment).select_related("submission"))
@@ -171,22 +173,31 @@ def _render_assignment(request, assignment, tab=None, upload_form=None, status=2
     template = assignment.course.template
     criteria = list(template.criteria.all()) if template else []
 
+    repository_url, repository_error = "", ""
+    try:
+        repository_url = validate_github_url(assignment.repository_url)
+    except RepositoryError as exc:
+        repository_error = str(exc)
+
     run, code = None, None
     if tab == "results" and runs:
         run_id = request.GET.get("run")
         run = next((r for r in runs if str(r.pk) == run_id), runs[0])
         try:
-            code = run.submission.read_text()
+            code = run.submission.read_text() or None
         except (OSError, ValueError):
             code = None
 
     return render(request, "grading/assignment_detail.html", {
         "assignment": assignment, "course": assignment.course, "tab": tab,
         "submissions": submissions, "runs": runs, "run": run,
+        "repository_url": repository_url, "repository_error": repository_error,
         "results": list(run.results.all()) if run else [], "code": code,
         "template": template, "criteria": criteria,
         "upload_form": upload_form or SubmissionForm(),
         "grade_form": StartGradingForm(assignment=assignment) if submissions else None,
+        "review_form": review_form or CodeReviewForm(assignment=assignment),
+        "review_text": review_text, "review_source": review_source, "review_truncated": review_truncated,
         "max_upload": settings.GRAIDE_MAX_UPLOAD_BYTES, "model_name": settings.OLLAMA_MODEL,
     }, status=status)
 
@@ -222,10 +233,58 @@ def grading_start(request, pk):
     if not form.is_valid():
         messages.error(request, "Upload a submission first, then choose it for grading.")
         return redirect(_detail_url(assignment, tab="grade"))
-    run = runner.create_run(form.cleaned_data["submission"], template)
+    run = runner.create_run(form.cleaned_data["submission"], template,
+                            use_repository=form.cleaned_data["include_repository"])
     runner.start_run(run)
     messages.success(request, f"Grading started with {run.model_name}.")
     return redirect(_detail_url(assignment, tab="results", run=run.pk))
+
+
+@login_required
+@require_POST
+def grading_start_repository(request, pk):
+    assignment = _assignment_for(request, pk)
+    template = assignment.course.template
+    if template is None or not template.criteria.exists():
+        messages.error(request, "This course needs a grading template with at least one criterion before grading.")
+        return redirect(_detail_url(assignment, tab="grade"))
+    try:
+        repository_url = validate_github_url(assignment.repository_url)
+    except RepositoryError as exc:
+        messages.error(request, str(exc))
+        return redirect(_detail_url(assignment, tab="grade"))
+    submission = Submission.objects.create(
+        assignment=assignment, source=Submission.SOURCE_REPOSITORY, file=None,
+        original_filename=repository_url.removeprefix("https://github.com/")[:255],
+        size=0, uploaded_by=request.user,
+    )
+    run = runner.create_run(submission, template, use_repository=True)
+    runner.start_run(run)
+    messages.success(request, f"Repository grading started with {run.model_name}.")
+    return redirect(_detail_url(assignment, tab="results", run=run.pk))
+
+
+@login_required
+@require_POST
+def assignment_review(request, pk):
+    assignment = _assignment_for(request, pk)
+    form = CodeReviewForm(request.POST, assignment=assignment)
+    if not form.is_valid():
+        return _render_assignment(request, assignment, tab="review", review_form=form, status=400)
+    submission = form.cleaned_data["submission"]
+    try:
+        code, truncated = llm.truncate_code(submission.read_text())
+    except (OSError, ValueError) as exc:
+        form.add_error(None, f"Could not read the submitted file: {exc}")
+        return _render_assignment(request, assignment, tab="review", review_form=form, status=400)
+    try:
+        review = llm.review_code(form.cleaned_data["prompt"], form.cleaned_data["questions"], code,
+                                 filename=submission.original_filename, model=settings.OLLAMA_MODEL)
+    except llm.LLMError as exc:
+        form.add_error(None, str(exc))
+        return _render_assignment(request, assignment, tab="review", review_form=form, status=400)
+    return _render_assignment(request, assignment, tab="review", review_text=review["review"],
+                              review_source=code, review_truncated=truncated)
 
 
 @login_required
