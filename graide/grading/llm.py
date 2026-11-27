@@ -15,9 +15,11 @@ from django.conf import settings
 
 SYSTEM_PROMPT = (
     "You are a strict but fair reviewer of research software. You assess exactly one "
-    "code quality aspect of the submitted file and nothing else. Answer only with a JSON "
+    "code quality aspect of the submitted material (a code file, a repository file listing "
+    "or a git commit history) and nothing else. Answer only with a JSON "
     'object of the form {"score": <number 0-10>, "justification": "<2-4 sentences>"}. '
-    "0 means the aspect is absent or very poor, 10 means excellent."
+    "0 means the aspect is absent or very poor, 10 means excellent. If the grading "
+    "instructions ask for PASS/FAIL, answer 10 for PASS and 0 for FAIL."
 )
 
 # JSON schema passed as Ollama's `format` (structured outputs).
@@ -53,12 +55,20 @@ def truncate_code(code, limit=None):
     return f"{code[:head]}\n\n... [{omitted} characters omitted] ...\n\n{code[-tail:]}", True
 
 
-def build_messages(aspect, llm_prompt, code, filename=""):
+MATERIAL_INTRO = {
+    "single_file": "Submitted file: {label}",
+    "file_tree": "File listing of the repository {label} (all tracked files, one per line)",
+    "git_history": "Git commit history of the repository {label}",
+}
+
+
+def build_messages(aspect, llm_prompt, code, filename="", level="single_file"):
     instructions = llm_prompt.strip() or "(no specific instructions: use your own judgement for this aspect)"
+    intro = MATERIAL_INTRO.get(level, MATERIAL_INTRO["single_file"]).format(label=filename or "(unnamed)")
     user = (
         f"Code quality aspect: {aspect}\n\n"
         f"Grading instructions:\n{instructions}\n\n"
-        f"Submitted file: {filename or '(unnamed)'}\n"
+        f"{intro}\n"
         f"```\n{code}\n```\n\n"
         'Respond with JSON only: {"score": 0-10, "justification": "..."}'
     )
@@ -134,8 +144,8 @@ def parse_grade(content):
     return score, str(data.get("justification", "")).strip()
 
 
-def grade_criterion(aspect, llm_prompt, code, filename="", model=None):
-    """Grade one criterion. Returns dict(score, justification, raw); raises LLMError."""
-    raw = chat(build_messages(aspect, llm_prompt, code, filename), model=model)
+def grade_criterion(aspect, llm_prompt, code, filename="", model=None, level="single_file"):
+    """Grade one criterion on one text material. Returns dict(score, justification, raw); raises LLMError."""
+    raw = chat(build_messages(aspect, llm_prompt, code, filename, level=level), model=model)
     score, justification = parse_grade(raw)
     return {"score": score, "justification": justification, "raw": raw}

@@ -29,6 +29,28 @@ CATEGORY_LABELS = {
 }
 
 
+# Analysis level per check code. Existence checks need only the file listing; checks
+# that read one config file are single-file checks; checks that need several files
+# at once (a setting that may live in one of several files, all workflow files)
+# need the whole repository, i.e. an agent backend.
+FILE_TREE_CODES = {"PY001", "PY002", "PY003", "PY004", "PY005", "PY006", "PY008",
+                   "GH100", "GH200", "RTD100"}
+REPOSITORY_CODES = {"PY007", "MY100", "RF001",
+                    "GH101", "GH102", "GH103", "GH104", "GH105", "GH211"}
+
+
+def analysis_level_for(name):
+    """Analysis level of a criteria.db row, from the check code at the start of its name."""
+    from .models import AnalysisLevel
+
+    code = (name or "").split(" ", 1)[0]
+    if code in FILE_TREE_CODES:
+        return AnalysisLevel.FILE_TREE
+    if code in REPOSITORY_CODES:
+        return AnalysisLevel.REPOSITORY
+    return AnalysisLevel.SINGLE_FILE
+
+
 def criteria_db_path():
     return Path(getattr(settings, "GRAIDE_CRITERIA_DB", settings.BASE_DIR / "criteria.db"))
 
@@ -72,6 +94,7 @@ def load_python_scientific_template(db_path=None):
             llm_prompt=row["prompt_example"] or "",
             comment=_comment(row),
             weight=1,
+            analysis_level=analysis_level_for(row["name"]),
             position=i,
         )
         for i, row in enumerate(rows)
@@ -99,7 +122,7 @@ def copy_template(template, owner):
         copy = GradingTemplate.objects.create(owner=owner, name=f"{template.name} (copy)")
         Criterion.objects.bulk_create(
             Criterion(template=copy, aspect=c.aspect, llm_prompt=c.llm_prompt, comment=c.comment,
-                      weight=c.weight, position=c.position)
+                      weight=c.weight, analysis_level=c.analysis_level, position=c.position)
             for c in template.criteria.all()
         )
     return copy

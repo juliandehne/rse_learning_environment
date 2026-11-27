@@ -19,12 +19,13 @@
   <table>
     <thead>
       <tr><th style="width:22%">RSE code quality aspect</th><th style="width:40%">LLM prompt</th>
-          <th style="width:30%">Comment</th><th style="width:8%">Weighting</th></tr>
+          <th style="width:22%">Comment</th><th style="width:10%">Analysis level</th><th style="width:6%">Weighting</th></tr>
     </thead>
     <tbody>
       {% for c in criteria %}
       <tr><td>{{ c.aspect }}</td><td>{{ c.llm_prompt|linebreaksbr }}</td>
-          <td class="muted">{{ c.comment|linebreaksbr }}</td><td>{{ c.weight }}</td></tr>
+          <td class="muted">{{ c.comment|linebreaksbr }}</td>
+          <td>{{ c.get_analysis_level_display }}</td><td>{{ c.weight }}</td></tr>
       {% endfor %}
     </tbody>
   </table>

@@ -45,6 +45,15 @@ class GradingTemplate(models.Model):
         return sum(c.weight for c in self.criteria.all())
 
 
+class AnalysisLevel(models.TextChoices):
+    """On which material a criterion is assessed."""
+
+    GIT_HISTORY = "git_history", "git history"
+    FILE_TREE = "file_tree", "file tree"
+    SINGLE_FILE = "single_file", "single file"
+    REPOSITORY = "repository", "whole repository"
+
+
 class Criterion(models.Model):
     """One row of a template table."""
 
@@ -53,6 +62,8 @@ class Criterion(models.Model):
     llm_prompt = models.TextField("LLM prompt", blank=True)
     comment = models.TextField(blank=True)
     weight = models.DecimalField("weighting", max_digits=6, decimal_places=2, default=1)
+    analysis_level = models.CharField("analysis level", max_length=20, choices=AnalysisLevel.choices,
+                                      default=AnalysisLevel.SINGLE_FILE)
     position = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -124,8 +135,9 @@ class Submission(models.Model):
 class GradingRun(models.Model):
     """One LLM grading pass over a submission. Criteria are snapshotted into CriterionResult rows."""
 
-    PENDING, RUNNING, DONE, FAILED = "pending", "running", "done", "failed"
-    STATUS_CHOICES = [(PENDING, "pending"), (RUNNING, "running"), (DONE, "done"), (FAILED, "failed")]
+    PENDING, RUNNING, DONE, FAILED, STOPPED = "pending", "running", "done", "failed", "stopped"
+    STATUS_CHOICES = [(PENDING, "pending"), (RUNNING, "running"), (DONE, "done"), (FAILED, "failed"),
+                      (STOPPED, "stopped")]
 
     submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="runs")
     template_name = models.CharField(max_length=200)
@@ -133,6 +145,7 @@ class GradingRun(models.Model):
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
     error = models.TextField(blank=True)
     code_truncated = models.BooleanField(default=False)
+    cancel_requested = models.BooleanField(default=False)
     created = models.DateTimeField(auto_now_add=True)
     started = models.DateTimeField(null=True, blank=True)
     finished = models.DateTimeField(null=True, blank=True)
@@ -162,6 +175,10 @@ class CriterionResult(models.Model):
     aspect = models.CharField(max_length=300)
     llm_prompt = models.TextField(blank=True)
     weight = models.DecimalField(max_digits=6, decimal_places=2)
+    analysis_level = models.CharField(max_length=20, choices=AnalysisLevel.choices,
+                                      default=AnalysisLevel.SINGLE_FILE)
+    # Set when the criterion was not graded on purpose (level not supported, run stopped); see `error` for why.
+    skipped = models.BooleanField(default=False)
     score = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     justification = models.TextField(blank=True)
     raw_response = models.TextField(blank=True)

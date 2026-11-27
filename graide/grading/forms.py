@@ -13,7 +13,7 @@ class GradingTemplateForm(forms.ModelForm):
 CriterionFormSet = inlineformset_factory(
     GradingTemplate,
     Criterion,
-    fields=["aspect", "llm_prompt", "comment", "weight"],
+    fields=["aspect", "llm_prompt", "comment", "weight", "analysis_level"],
     extra=1,
     can_delete=True,
     widgets={

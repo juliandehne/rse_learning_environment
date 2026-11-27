@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import tomllib
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -139,6 +140,16 @@ GRAIDE_MAX_UPLOAD_BYTES = int(os.environ.get('GRAIDE_MAX_UPLOAD_BYTES', 1024 * 1
 GRAIDE_MAX_CODE_CHARS = int(os.environ.get('GRAIDE_MAX_CODE_CHARS', 16000))
 # Run grading inline in the request instead of a background thread (used by tests).
 GRAIDE_GRADING_SYNC = os.environ.get('GRAIDE_GRADING_SYNC', '0') == '1'
+
+# Analysis capabilities (which criterion levels can be graded), see config/capabilities.toml.
+GRAIDE_CAPABILITIES_FILE = Path(os.environ.get('GRAIDE_CAPABILITIES_FILE', BASE_DIR / 'config' / 'capabilities.toml'))
+with open(GRAIDE_CAPABILITIES_FILE, 'rb') as _fh:
+    GRAIDE_CAPABILITIES = tomllib.load(_fh)
+GRAIDE_CAPABILITIES.setdefault('agent_available', False)
+GRAIDE_CAPABILITIES.setdefault('agent_backend', '')
+GRAIDE_CAPABILITIES.setdefault('ollama_levels', ['single_file', 'file_tree', 'git_history'])
+# Size limits for the repository-derived contexts sent to Ollama.
+GRAIDE_MAX_CONTEXT_CHARS = int(os.environ.get('GRAIDE_MAX_CONTEXT_CHARS', 16000))
 
 # Local Ollama server used for LLM grading
 OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
