@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% block title %}Calendar · BusyBee{% endblock %}
+
+{% block head %}
+  <script defer
+          src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"
+          integrity="sha384-B1OFx8Gy9GjPu8UbUyXbGQpzll9ubAUQ9agInFJ8NnD7nYG1u/CLR+Sqr5yifl4q"
+          crossorigin="anonymous"></script>
+  <script defer src="{{ url_for('static', filename='js/calendar.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/assistant.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+  <div class="page-heading">
+    <h1>Calendar</h1>
+    <button type="button" id="add-event" class="button-primary">Add event</button>
+  </div>
+
+  <ul class="legend" aria-label="Categories">
+    {% for key, category in categories.items() %}
+      <li><span class="swatch cat-{{ key }}" aria-hidden="true"></span>
+        <span aria-hidden="true">{{ category.icon }}</span> {{ category.label }}</li>
+    {% endfor %}
+  </ul>
+
+  <p id="status" class="status" role="status"></p>
+
+  <div class="calendar-layout">
+    <section class="calendar-area" aria-label="Calendar">
+      <div id="calendar"></div>
+      <noscript><p>The calendar needs JavaScript turned on.</p></noscript>
+    </section>
+
+    <div class="side-column">
+    <section class="side-panel assistant" aria-labelledby="assistant-title">
+      <h2 id="assistant-title">Assistant</h2>
+      <form id="assistant-form">
+        <label for="assistant-message">Ask in plain English</label>
+        <p id="assistant-hint" class="muted">For example: “Find 2 hours to revise
+          before Friday”. You'll be asked to confirm before anything changes.</p>
+        <textarea id="assistant-message" name="message" rows="3" maxlength="1000"
+                  aria-describedby="assistant-hint"></textarea>
+        <button type="submit" id="assistant-ask" class="button-primary">Ask</button>
+      </form>
+      <p id="assistant-reply" class="assistant-reply" aria-live="polite"></p>
+    </section>
+
+    <aside class="side-panel" aria-labelledby="summary-title">
+      <h2 id="summary-title">This week</h2>
+      <p id="summary-range" class="muted">Loading…</p>
+
+      <section aria-labelledby="free-title">
+        <h3 id="free-title">Free slots</h3>
+        <ul id="free-slots" class="panel-list"></ul>
+      </section>
+
+      <section aria-labelledby="conflicts-title">
+        <h3 id="conflicts-title">Conflicts</h3>
+        <ul id="conflicts" class="panel-list"></ul>
+      </section>
+
+      <section aria-labelledby="overload-title">
+        <h3 id="overload-title">Overload</h3>
+        <ul id="overload" class="panel-list"></ul>
+      </section>
+    </aside>
+    </div>
+  </div>
+
+  <dialog id="event-dialog" aria-labelledby="event-dialog-title">
+    <form id="event-form">
+      <h2 id="event-dialog-title">Add event</h2>
+      <p id="event-readonly-note" class="note" hidden></p>
+      <p id="event-form-error" class="form-error" role="alert"></p>
+
+      <div class="field">
+        <label for="event-title">Title</label>
+        <input id="event-title" name="title" required maxlength="200" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="event-category">Category</label>
+        <select id="event-category" name="category" required>
+          {% for key, category in categories.items() %}
+            <option value="{{ key }}">{{ category.icon }} {{ category.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="event-start">Starts</label>
+          <input id="event-start" name="start" type="datetime-local" required>
+        </div>
+        <div class="field">
+          <label for="event-end">Ends</label>
+          <input id="event-end" name="end" type="datetime-local" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="event-notes">Notes (optional)</label>
+        <textarea id="event-notes" name="notes" rows="3" maxlength="2000"></textarea>
+      </div>
+
+      <div id="event-actions" class="dialog-actions">
+        <button type="submit" id="event-save" class="button-primary">Save</button>
+        <button type="button" id="event-cancel">Cancel</button>
+        <button type="button" id="event-delete" class="button-danger" hidden>Delete…</button>
+      </div>
+
+      <div id="delete-confirm" class="delete-confirm" role="group"
+           aria-labelledby="delete-confirm-text" hidden>
+        <p id="delete-confirm-text"></p>
+        <div class="dialog-actions">
+          <button type="button" id="delete-yes" class="button-danger">Yes, delete</button>
+          <button type="button" id="delete-no">Keep event</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="assistant-dialog" aria-labelledby="assistant-dialog-title"
+          aria-describedby="assistant-change">
+    <h2 id="assistant-dialog-title">Confirm this change</h2>
+    <p id="assistant-change" class="assistant-change"></p>
+    <p id="assistant-reason" class="muted"></p>
+    <p class="muted">Nothing changes unless you confirm.</p>
+    <div class="dialog-actions">
+      <button type="button" id="assistant-confirm" class="button-primary">Confirm</button>
+      <button type="button" id="assistant-cancel">Cancel</button>
+    </div>
+  </dialog>
+{% endblock %}
