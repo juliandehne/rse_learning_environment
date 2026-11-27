@@ -86,6 +86,7 @@ def chat(messages, model=None, fmt=None, timeout=None):
         "format": fmt or RESPONSE_SCHEMA,
         "options": {"temperature": 0, "num_ctx": settings.OLLAMA_NUM_CTX},
     }
+    print(body)
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
     try:
