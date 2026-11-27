@@ -36,3 +36,12 @@ def test_calendar_page_has_the_assistant_box(client: FlaskClient) -> None:
     html = client.get("/").get_data(as_text=True)
     assert '<label for="assistant-message">' in html
     assert 'id="assistant-dialog"' in html
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("path", ["/", "/settings"])
+def test_header_shows_the_logo(client: FlaskClient, path: str) -> None:
+    html = client.get(path).get_data(as_text=True)
+    assert "/static/img/logo.png" in html
+    assert "🐝" not in html
+    assert client.get("/static/img/logo.png").status_code == 200

@@ -10,7 +10,10 @@
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="site-header">
-    <p class="brand"><span aria-hidden="true">🐝</span> BusyBee</p>
+    <p class="brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt=""
+           width="48" height="40"> BusyBee
+    </p>
     <nav aria-label="Main">
       <ul>
         <li><a href="{{ url_for('calendar.index') }}"
