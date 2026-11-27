@@ -119,11 +119,22 @@ features beyond this list unless asked.
 
 ### Assistant (LLM) rules
 - The LLM returns **structured JSON**, not free text, for actions:
-  `{"action": "create" | "move" | "none", "event": {...}, "reason": "..."}`
-- **The assistant can never delete events.** There is no `delete` action. If
-  the user asks it to delete something, reply with `"action": "none"` and tell
-  them to delete the event themselves from the calendar. The backend must
-  reject any assistant action other than `create`, `move` or `none`.
+  `{"action": "create" | "move" | "delete" | "none", "event": {...}, "reason": "..."}`
+- The backend rejects any action outside that list.
+- **Every `create`, `move` and `delete` needs explicit user confirmation.**
+  The flow is always:
+  1. The LLM returns a **proposal**. The backend stores it as *pending* with an
+     id — it is never executed directly from the LLM response.
+  2. The UI shows a confirmation dialog stating exactly what will happen:
+     the action, event title, date and time (and old → new time for `move`).
+  3. Only when the user clicks **Confirm** does the frontend call
+     `POST /assistant/confirm/<proposal_id>`, which performs the change.
+     **Cancel** discards the proposal.
+- One proposal = one event. Never bundle several changes behind one confirm.
+- `delete` and `move` must target an existing event by `id`; if the event
+  can't be found or the request is ambiguous ("delete my meeting" with two
+  meetings), return `"action": "none"` and ask the user which one.
+- Pending proposals expire after 10 minutes and can be confirmed only once.
 - Free-slot and conflict maths is done in Python (`app/services/`), **not** by
   the LLM. Give the LLM the computed free slots; let it choose and explain.
 - Nothing is written to SQLite or Google Calendar until the user confirms.
@@ -212,8 +223,9 @@ branches unless explicitly asked.
 - Call real Google Calendar, Gemini or Groq APIs from tests.
 - Write, move or delete anything in SQLite or Google Calendar without an
   explicit user confirmation in the UI.
-- Give the assistant/LLM any way to delete events — not as an action, a tool,
-  or a route it can reach. Only the user deletes, via the event form.
+- Let the assistant create, move or delete an event without the user's
+  explicit confirmation — no auto-confirm, no "confirm all", no executing an
+  action straight from the LLM response.
 - Let the LLM compute free slots, conflicts or workload — that is Python's job.
 - Send real personal calendar data to an LLM in tests or demos; use fixtures.
 - Request Google scopes wider than calendar read/write
