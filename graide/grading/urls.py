@@ -21,5 +21,6 @@ urlpatterns = [
     path("assignments/<int:pk>/grade-repository/", views.grading_start_repository, name="grading_start_repository"),
     path("assignments/<int:pk>/review/", views.assignment_review, name="assignment_review"),
     path("assignments/<int:pk>/delete/", views.assignment_delete, name="assignment_delete"),
+    path("runs/<int:pk>/stop/", views.run_stop, name="run_stop"),
     path("runs/<int:pk>/status/", views.run_status, name="run_status"),
 ]

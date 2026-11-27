@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('grading', '0004_repository_grading'),
+        ('grading', '0005_repository_grading'),
     ]
 
     operations = [

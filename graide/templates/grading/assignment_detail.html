@@ -15,6 +15,7 @@
   .badge.done { background:#e6f4ea; border-color:#b7dfc2; }
   .badge.failed { background:#fde8e6; border-color:#f3b8b3; color:var(--danger); }
   .badge.running, .badge.pending { background:#fff6e0; border-color:#f0d58a; }
+  .badge.stopped { background:#eef0f3; border-color:#c9ced6; }
   .error { color:var(--danger); font-size:.9rem; white-space:pre-wrap; }
   .total { font-size:1.3rem; font-weight:700; }
   pre.code { background:#f6f7f9; border:1px solid var(--line); border-radius:6px; padding:.8rem; overflow:auto;
@@ -57,7 +58,7 @@
     <tr><th>File</th><th>Size</th><th>Uploaded</th><th>By</th></tr>
     {% for s in submissions %}
     <tr>
-      <td>{% if s.is_repository %}Repository: {% endif %}{{ s.original_filename }}{% if forloop.first %} <span class="badge">latest</span>{% endif %}</td>
+      <td>{% if s.is_repository %}Repository: {% endif %}{{ s.original_filename }}{% if latest_upload and s.pk == latest_upload.pk %} <span class="badge">latest</span>{% endif %}</td>
       <td class="num">{{ s.size|filesizeformat }}</td>
       <td class="muted">{{ s.uploaded_at|date:"Y-m-d H:i" }}</td>
       <td class="muted">{{ s.uploaded_by.email|default:"–" }}</td>
@@ -90,7 +91,7 @@
       <div class="actions"><button type="submit">Grade repository</button></div>
     </form>
     {% endif %}
-    {% if submissions %}
+    {% if latest_upload %}
     <h3>Grade an uploaded file</h3>
     <p class="muted">Optionally include bounded evidence from the assignment's public GitHub repository.
       If the repository cannot be read, grading falls back to the uploaded file.</p>
@@ -117,8 +118,8 @@
 {% elif tab == "review" %}
 <div class="card">
   <h2>Ask the LLM about a submission</h2>
-  {% if not submissions %}
-    <p>No submission yet. <a href="?tab=submission">Upload a code file</a> first.</p>
+  {% if not latest_upload %}
+    <p>No uploaded file yet. <a href="?tab=submission">Upload a code file</a> first.</p>
   {% else %}
     <p>Review a submitted file with <code>{{ model_name }}</code> on the local Ollama server.
       Add instructions, questions, or both. This can take a while.</p>
@@ -150,7 +151,12 @@
     {% if run.submission.is_repository %}Repository: {% endif %}{{ run.submission.original_filename }} · template “{{ run.template_name }}” · model <code>{{ run.model_name }}</code>
     · started {{ run.created|date:"Y-m-d H:i:s" }}{% if run.finished %} · finished {{ run.finished|date:"Y-m-d H:i:s" }}{% endif %}
   </p>
-  {% if run.is_active %}<p id="progress">Grading in progress… this page refreshes automatically. <a href="">Refresh now</a></p>{% endif %}
+  {% if run.is_active %}
+  <p id="progress">Grading in progress… this page refreshes automatically. <a href="">Refresh now</a></p>
+  <form method="post" action="{% url 'grading:run_stop' run.pk %}" onsubmit="return confirm('Stop this grading run? Criteria not graded yet are skipped.');">
+    {% csrf_token %}<button class="danger">Stop grading</button>
+  </form>
+  {% endif %}
   {% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
   {% if run.use_repository %}
   <p class="muted">
@@ -163,16 +169,16 @@
     <pre class="code">{{ run.repository_evidence }}</pre>
   </details>{% endif %}
   {% endif %}
-  {% if run.code_truncated %}<p class="muted">The file was long and was shortened before it was sent to the model.</p>{% endif %}
+  {% if run.code_truncated %}<p class="muted">Some material (file, file listing or history) was long and was shortened before it was sent to the model.</p>{% endif %}
 
   <div class="scroll"><table>
     <tr><th>Aspect</th><th>Weight</th><th>Score</th><th>Justification</th></tr>
     {% for r in results %}
     <tr>
-      <td>{{ r.aspect }}</td>
+      <td>{{ r.aspect }}<div class="muted">{{ r.get_analysis_level_display }}</div></td>
       <td class="num">{{ r.weight }}</td>
-      <td class="num">{% if r.score is not None %}{{ r.score }} / 10{% elif run.is_active %}<span class="muted">…</span>{% else %}–{% endif %}</td>
-      <td>{{ r.justification|linebreaksbr }}{% if r.error %}<div class="error">{{ r.error }}</div>{% endif %}</td>
+      <td class="num">{% if r.score is not None %}{{ r.score }} / 10{% elif r.skipped %}<span class="muted">skipped</span>{% elif run.is_active %}<span class="muted">…</span>{% else %}–{% endif %}</td>
+      <td>{{ r.justification|linebreaksbr }}{% if r.error %}<div class="{% if r.skipped %}muted{% else %}error{% endif %}">{{ r.error }}</div>{% endif %}</td>
     </tr>
     {% endfor %}
     <tr>
@@ -256,7 +262,7 @@
           last = key;
           var p = document.getElementById("progress");
           if (p && s.total) { p.firstChild.textContent = "Grading in progress (" + s.done + " of " + s.total + " criteria)… "; }
-          if (s.status === "done" || s.status === "failed") { location.reload(); }
+          if (s.status === "done" || s.status === "failed" || s.status === "stopped") { location.reload(); }
         })
         .catch(function () {});
     }, 3000);

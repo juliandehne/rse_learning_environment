@@ -1,0 +1,49 @@
+{
+  "kind": "calendar#events",
+  "summary": "Fake fixture calendar",
+  "items": [
+    {
+      "id": "fixture-standup_20261201T090000Z",
+      "status": "confirmed",
+      "summary": "Society committee meeting",
+      "start": {"dateTime": "2026-12-01T09:00:00Z"},
+      "end": {"dateTime": "2026-12-01T09:30:00Z"}
+    },
+    {
+      "id": "fixture-standup_20261208T090000Z",
+      "status": "confirmed",
+      "summary": "Society committee meeting",
+      "start": {"dateTime": "2026-12-08T09:00:00Z"},
+      "end": {"dateTime": "2026-12-08T09:30:00Z"}
+    },
+    {
+      "id": "fixture-dentist",
+      "status": "confirmed",
+      "summary": "Dentist",
+      "location": "Example Street Clinic",
+      "description": "Fake fixture event for tests.",
+      "start": {"dateTime": "2026-12-02T15:00:00+00:00", "timeZone": "Europe/London"},
+      "end": {"dateTime": "2026-12-02T16:00:00+00:00", "timeZone": "Europe/London"}
+    },
+    {
+      "id": "fixture-untitled",
+      "status": "confirmed",
+      "start": {"dateTime": "2026-12-03T18:00:00Z"},
+      "end": {"dateTime": "2026-12-03T19:00:00Z"}
+    },
+    {
+      "id": "fixture-holiday",
+      "status": "confirmed",
+      "summary": "Winter break",
+      "start": {"date": "2026-12-19"},
+      "end": {"date": "2026-12-20"}
+    },
+    {
+      "id": "fixture-cancelled",
+      "status": "cancelled",
+      "summary": "Cancelled coffee",
+      "start": {"dateTime": "2026-12-04T10:00:00Z"},
+      "end": {"dateTime": "2026-12-04T11:00:00Z"}
+    }
+  ]
+}

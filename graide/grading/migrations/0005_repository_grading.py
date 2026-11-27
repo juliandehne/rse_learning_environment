@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('grading', '0003_builtin_templates'),
+        ('grading', '0004_analysis_levels_stop'),
     ]
 
     operations = [

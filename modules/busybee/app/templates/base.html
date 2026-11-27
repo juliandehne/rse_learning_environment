@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BusyBee{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="site-header">
+    <p class="brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt=""
+           width="48" height="40"> BusyBee
+    </p>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="{{ url_for('calendar.index') }}"
+               {% if request.endpoint == 'calendar.index' %}aria-current="page"{% endif %}>Calendar</a></li>
+        <li><a href="{{ url_for('settings.index') }}"
+               {% if request.endpoint == 'settings.index' %}aria-current="page"{% endif %}>Settings</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

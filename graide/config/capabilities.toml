@@ -1,0 +1,21 @@
+# graide analysis capabilities.
+#
+# Each grading criterion has an analysis level: git_history, file_tree,
+# single_file or repository. This file states which levels the installed
+# backends can handle. Criteria at a level that is not available are shown as
+# "skipped" in the graded view and do not count towards the total.
+
+# Is an agent-like system available that can explore and analyse a whole
+# repository (open files, follow references, run tools)? The plain Ollama
+# chat backend cannot, so this defaults to false.
+agent_available = false
+
+# Dotted path to the callable that analyses a whole repository when
+# agent_available = true. It is called as
+#   backend(aspect=..., llm_prompt=..., repo_path=Path, model=...)
+# and must return {"score": Decimal 0-10, "justification": str, "raw": str}.
+agent_backend = ""
+
+# Levels the local Ollama model analyses: it gets one text context per
+# criterion (one uploaded file, the file listing, or the commit history).
+ollama_levels = ["single_file", "file_tree", "git_history"]

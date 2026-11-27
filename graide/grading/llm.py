@@ -15,10 +15,12 @@ from django.conf import settings
 
 SYSTEM_PROMPT = (
     "You are a strict but fair reviewer of research software. You assess exactly one "
-    "code quality aspect of the submitted file (when supplied) and bounded repository evidence "
-    "(when supplied), and nothing else. Answer only with a JSON "
+    "code quality aspect of the submitted material (a code file, a repository file listing "
+    "or a git commit history) and bounded repository evidence when supplied, and nothing "
+    "else. Answer only with a JSON "
     'object of the form {"score": <number 0-10>, "justification": "<2-4 sentences>"}. '
-    "0 means the aspect is absent or very poor, 10 means excellent."
+    "0 means the aspect is absent or very poor, 10 means excellent. If the grading "
+    "instructions ask for PASS/FAIL, answer 10 for PASS and 0 for FAIL."
 )
 
 # JSON schema passed as Ollama's `format` (structured outputs).
@@ -66,15 +68,23 @@ def truncate_code(code, limit=None):
     return f"{code[:head]}\n\n... [{omitted} characters omitted] ...\n\n{code[-tail:]}", True
 
 
-def build_messages(aspect, llm_prompt, code, filename="", repository_evidence=""):
+MATERIAL_INTRO = {
+    "single_file": "Submitted file: {label}",
+    "file_tree": "File listing of the repository {label} (all tracked files, one per line)",
+    "git_history": "Git commit history of the repository {label}",
+}
+
+
+def build_messages(aspect, llm_prompt, code, filename="", level="single_file", repository_evidence=""):
     instructions = llm_prompt.strip() or "(no specific instructions: use your own judgement for this aspect)"
+    intro = MATERIAL_INTRO.get(level, MATERIAL_INTRO["single_file"]).format(label=filename or "(unnamed)")
     repository_section = ""
     if repository_evidence:
-        repository_section = f"\n\nRepository evidence:\n{repository_evidence}\n"
+        repository_section = f"\nRepository evidence:\n{repository_evidence}\n"
     user = (
         f"Code quality aspect: {aspect}\n\n"
         f"Grading instructions:\n{instructions}\n\n"
-        f"Submitted file: {filename or '(unnamed)'}\n"
+        f"{intro}\n"
         f"```\n{code}\n```\n"
         f"{repository_section}\n"
         'Respond with JSON only: {"score": 0-10, "justification": "..."}'
@@ -151,9 +161,11 @@ def parse_grade(content):
     return score, str(data.get("justification", "")).strip()
 
 
-def grade_criterion(aspect, llm_prompt, code, filename="", model=None, repository_evidence=""):
-    """Grade one criterion. Returns dict(score, justification, raw); raises LLMError."""
-    raw = chat(build_messages(aspect, llm_prompt, code, filename, repository_evidence), model=model)
+def grade_criterion(aspect, llm_prompt, code, filename="", model=None, level="single_file",
+                    repository_evidence=""):
+    """Grade one criterion on one text material, with optional repository evidence."""
+    messages = build_messages(aspect, llm_prompt, code, filename, level, repository_evidence)
+    raw = chat(messages, model=model)
     score, justification = parse_grade(raw)
     return {"score": score, "justification": justification, "raw": raw}
 

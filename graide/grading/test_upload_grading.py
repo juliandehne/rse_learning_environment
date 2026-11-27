@@ -110,7 +110,7 @@ class UploadAndGradingTests(TestCase):
         self.submit()
         scores = {"Testing": Decimal("8"), "Docs": Decimal("5")}
 
-        def fake(aspect, llm_prompt, code, filename="", model=None):
+        def fake(aspect, llm_prompt, code, filename="", model=None, level="single_file"):
             self.assertIn("def add", code)
             self.assertEqual(model, "test-model:1b")
             return {"score": scores[aspect], "justification": f"ok {aspect}", "raw": "{}"}
@@ -158,7 +158,7 @@ class UploadAndGradingTests(TestCase):
         run = GradingRun.objects.get()
         self.assertEqual(run.status, GradingRun.DONE)
         self.assertEqual(run.total_score, Decimal("4.00"))  # only the scored criterion counts
-        self.assertIn("1 of 2 criteria failed", run.error)
+        self.assertIn("1 of 2 graded criteria failed", run.error)
         testing = run.results.get(aspect="Testing")
         self.assertIsNone(testing.score)
         self.assertIn("ollama pull test-model:1b", testing.error)
@@ -204,7 +204,7 @@ class UploadAndGradingTests(TestCase):
         evidence = repository.RepositoryEvidence(text="repo evidence", commit="a" * 40,
                                                 files=("README.md",), truncated=False)
 
-        def fake(aspect, llm_prompt, code, filename="", model=None, repository_evidence=""):
+        def fake(aspect, llm_prompt, code, filename="", model=None, level="single_file", repository_evidence=""):
             self.assertEqual(repository_evidence, "repo evidence")
             return {"score": Decimal(6), "justification": f"ok {aspect}", "raw": "{}"}
 
@@ -277,7 +277,7 @@ class UploadAndGradingTests(TestCase):
         evidence = repository.RepositoryEvidence(text="repo evidence", commit="b" * 40,
                                                  files=("README.md",), truncated=False)
 
-        def fake(aspect, llm_prompt, code, filename="", model=None, repository_evidence=""):
+        def fake(aspect, llm_prompt, code, filename="", model=None, level="single_file", repository_evidence=""):
             self.assertEqual(code, "")
             self.assertEqual(filename, "a/b")
             self.assertEqual(repository_evidence, "repo evidence")
@@ -334,25 +334,18 @@ class UploadAndGradingTests(TestCase):
         self.assertContains(page, "Grade an uploaded file")
         self.assertContains(page, "Start grading")
 
-    def test_repository_submission_forces_evidence_on_upload_form(self):
+    def test_repository_markers_are_not_offered_for_upload_grading_or_review(self):
         submission = Submission.objects.create(
             assignment=self.assignment, source=Submission.SOURCE_REPOSITORY, file=None,
             original_filename="a/b",
         )
-        evidence = repository.RepositoryEvidence(text="repo evidence", commit="c" * 40,
-                                                 files=("README.md",), truncated=False)
-
-        def fake(aspect, llm_prompt, code, filename="", model=None, repository_evidence=""):
-            self.assertEqual(repository_evidence, "repo evidence")
-            return {"score": Decimal(6), "justification": "ok", "raw": ""}
-
-        with mock.patch.object(repository, "build_evidence", return_value=evidence) as build, \
-                mock.patch.object(llm, "grade_criterion", side_effect=fake):
-            self.client.post(self.url("grading_start"), {"submission": submission.pk})
-        build.assert_called_once_with("https://github.com/a/b")
-        run = GradingRun.objects.get()
-        self.assertTrue(run.use_repository)
-        self.assertEqual(run.repository_evidence, "repo evidence")
+        page = self.client.get(self.url("assignment_detail") + "?tab=grade")
+        self.assertContains(page, "Grade repository")
+        self.assertNotContains(page, "Repository: a/b")
+        page = self.client.get(self.url("assignment_detail") + "?tab=review")
+        self.assertNotContains(page, "Repository: a/b")
+        self.client.post(self.url("grading_start"), {"submission": submission.pk})
+        self.assertFalse(GradingRun.objects.exists())
 
     def test_review_uses_submission_and_questions(self):
         self.submit()
@@ -526,7 +519,7 @@ class LLMClientTests(SimpleTestCase):
             llm.parse_review('{"summary": "missing review"}')
 
     def test_build_messages_includes_repository_evidence(self):
-        messages = llm.build_messages("Testing", "tests?", "print(1)", "a.py", "repo evidence")
+        messages = llm.build_messages("Testing", "tests?", "print(1)", "a.py", repository_evidence="repo evidence")
         self.assertIn("Repository evidence:", messages[1]["content"])
         self.assertIn("repo evidence", messages[1]["content"])
 

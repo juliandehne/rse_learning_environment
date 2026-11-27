@@ -1,0 +1,23 @@
+{'messages': [
+        {'role': 'system', 
+'content': 'You are a strict but fair reviewer of research software. You assess exactly one code quality aspect of the submitted material (a code file, a repository file listing or a git commit history) and nothing else. Answer only with a JSON object of the form {
+                "score": <number 0-10>,
+                "justification": "<2-4 sentences>"
+            }. 0 means the aspect is absent or very poor,
+            10 means excellent. If the grading instructions ask for PASS/FAIL, answer 10 for PASS and 0 for FAIL.'
+        },
+        {'role': 'user', 'content': 'Code quality aspect: Correct and complete base cases\n\nGrading instructions:\nDoes the function stop clearly both for an empty list (returning 0) and for a single integer (returning the integer)? Score 10 if both base cases are explicit and correct,
+            5 if one is only implicit (e.g. reached through an exception),
+            0 if one is missing.\n\nSubmitted file: flawed_solution.py\n```\ndef deep_sum(data):\n    total = 0\n    try:\n        for i in range(len(data)):\n            item = data.pop(0)\n            total = total + deep_sum(item)\n    except:\n        return data\n    return total\n\n```\n\nRespond with JSON only: {
+                "score": 0-10,
+                "justification": "..."
+            }'
+        }
+    ], 'stream': False, 'format': {'type': 'object', 'properties': {'score': {'type': 'number', 'minimum': 0, 'maximum': 10
+            }, 'justification': {'type': 'string'
+            }
+        }, 'required': ['score', 'justification'
+        ]
+    }, 'options': {'temperature': 0, 'num_ctx': 8192
+    }
+}

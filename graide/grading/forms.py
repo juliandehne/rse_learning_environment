@@ -1,7 +1,7 @@
 from django import forms
 from django.forms import inlineformset_factory
 
-from .models import Assignment, Course, Criterion, GradingTemplate
+from .models import Assignment, Course, Criterion, GradingTemplate, Submission
 from .repository import RepositoryError, validate_github_url
 
 
@@ -19,7 +19,7 @@ class GradingTemplateForm(forms.ModelForm):
 CriterionFormSet = inlineformset_factory(
     GradingTemplate,
     Criterion,
-    fields=["aspect", "llm_prompt", "comment", "weight"],
+    fields=["aspect", "llm_prompt", "comment", "weight", "analysis_level"],
     extra=1,
     can_delete=True,
     widgets={
@@ -95,7 +95,7 @@ class StartGradingForm(forms.Form):
     def __init__(self, *args, assignment, **kwargs):
         super().__init__(*args, **kwargs)
         self.assignment = assignment
-        qs = assignment.submissions.all()
+        qs = assignment.submissions.filter(source=Submission.SOURCE_UPLOAD)
         self.fields["submission"].queryset = qs
         self.fields["submission"].label_from_instance = submission_label
         if not self.is_bound and qs:
@@ -127,7 +127,7 @@ class CodeReviewForm(forms.Form):
 
     def __init__(self, *args, assignment, **kwargs):
         super().__init__(*args, **kwargs)
-        qs = assignment.submissions.all()
+        qs = assignment.submissions.filter(source=Submission.SOURCE_UPLOAD)
         self.fields["submission"].queryset = qs
         self.fields["submission"].label_from_instance = submission_label
         if not self.is_bound and qs:
