@@ -150,10 +150,11 @@ GRAIDE_CAPABILITIES.setdefault('agent_backend', '')
 GRAIDE_CAPABILITIES.setdefault('ollama_levels', ['single_file', 'file_tree', 'git_history'])
 # Size limits for the repository-derived contexts sent to Ollama.
 GRAIDE_MAX_CONTEXT_CHARS = int(os.environ.get('GRAIDE_MAX_CONTEXT_CHARS', 16000))
+GRAIDE_AGENT_MAX_ITER = int(os.environ.get('GRAIDE_AGENT_MAX_ITER', 15))
 
 # Local Ollama server used for LLM grading
 OLLAMA_URL = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
-OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'phi:2.7b')
+OLLAMA_MODEL = os.environ.get('OLLAMA_MODEL', 'qwen2.5:7b-instruct')
 OLLAMA_TIMEOUT = float(os.environ.get('OLLAMA_TIMEOUT', 300))  # seconds per criterion
 OLLAMA_NUM_CTX = int(os.environ.get('OLLAMA_NUM_CTX', 8192))  # context window requested from Ollama
 

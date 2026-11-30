@@ -101,19 +101,28 @@ Every criterion is analysed along one of four paths:
 | `git_history`      | commit history of the assignment repository            | Ollama, one prompt           |
 | `file_tree`        | list of all tracked files of the assignment repository | Ollama, one prompt           |
 | `single_file`      | the uploaded submission file                           | Ollama, one prompt           |
-| `repository`       | the whole cloned repository                            | an agent backend, if enabled |
+| `repository`       | the whole cloned repository                            | CrewAI agent using Ollama    |
 
 The repository-level paths use `github.py`: the assignment's repository link is
 cloned once per run, and only if a criterion needs it. The clone is deleted
 when the run ends. A failing clone (private repo, no `git`) shows as an error
 on those criteria only. Long material is shortened to `GRAIDE_MAX_CONTEXT_CHARS`.
 
+The `repository` level uses a CrewAI agent with four tools: `list_directory`,
+`read_file`, `grep` and `git_log`. Tools are sandboxed to the temporary clone;
+`.git` internals, symlinks and dependency folders are hidden, and output is
+bounded. Graide creates one crew per criterion, connects it to Ollama through
+the OpenAI-compatible `/v1` endpoint using the bare `OLLAMA_MODEL` tag, and asks
+for the same JSON grade shape as the one-shot prompts. `run_tests` is not
+enabled; add a containerised tool before grading criteria that require code
+execution.
+
 What is available is set in [`config/capabilities.toml`](config/capabilities.toml)
 (another file can be given with `GRAIDE_CAPABILITIES_FILE`):
 
 ```toml
-agent_available = false   # is an agent-like system available for whole repositories?
-agent_backend = ""        # dotted path: backend(aspect=, llm_prompt=, repo_path=, model=)
+agent_available = true                   # enable whole-repository grading
+agent_backend = "grading.agent.backend"  # dotted path: backend(aspect=, llm_prompt=, repo_path=, model=)
 ollama_levels = ["single_file", "file_tree", "git_history"]
 ```
 
@@ -155,8 +164,11 @@ Each assignment has a page (`/assignments/<id>/`) with four tabs:
 Setup:
 
 ```bash
+python3.12 -m venv .venv         # CrewAI 1.15 requires Python >=3.10,<3.14
+source .venv/bin/activate
+pip install -r requirements.txt
 git --version                    # required for optional repository evidence
-ollama pull phi:2.7b             # or any other model; then set OLLAMA_MODEL
+ollama pull qwen2.5:7b-instruct  # or any other model; then set OLLAMA_MODEL
 python manage.py migrate
 python manage.py runserver
 ```
@@ -164,9 +176,10 @@ python manage.py runserver
 | Variable                  | Default                  | Meaning                                      |
 |---------------------------|--------------------------|----------------------------------------------|
 | `OLLAMA_URL`              | `http://127.0.0.1:11434` | Ollama server                                |
-| `OLLAMA_MODEL`            | `phi:2.7b`               | model used for grading                       |
+| `OLLAMA_MODEL`            | `qwen2.5:7b-instruct`    | model used for grading                       |
 | `OLLAMA_TIMEOUT`          | `300`                    | seconds per criterion call                   |
 | `OLLAMA_NUM_CTX`          | `8192`                   | context window requested from Ollama         |
+| `GRAIDE_AGENT_MAX_ITER`   | `15`                     | maximum tool steps per repository criterion  |
 | `GRAIDE_MAX_UPLOAD_BYTES` | `1048576` (1 MB)         | upload size limit                            |
 | `GRAIDE_MAX_CONTEXT_CHARS`| `16000`                  | longer material is shortened (head + tail)   |
 | `GRAIDE_CAPABILITIES_FILE`| `config/capabilities.toml` | analysis capabilities (see above)          |
@@ -215,7 +228,7 @@ only grade repositories you are comfortable submitting to that model.
 ## Layout
 
 - `accounts/` – email-based custom user model, sign-up view
-- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`, `Submission`, `GradingRun`, `CriterionResult`; `llm.py` (Ollama client), `runner.py` (background grading), `repository.py` (GitHub evidence service)
+- `grading/` – models `GradingTemplate`, `Criterion` (a table row), `Course`, `Assignment`, `Submission`, `GradingRun`, `CriterionResult`; `llm.py` (Ollama client), `agent.py` (CrewAI repository backend), `runner.py` (background grading), `repository.py` (GitHub evidence service)
 - `github.py` – bounded git clone/history/file toolkit used by `grading/repository.py`
 - `templates/` – HTML pages
 - `config/` – Django project settings and URLs

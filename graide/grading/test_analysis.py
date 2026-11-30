@@ -107,7 +107,13 @@ class AnalysisLevelTests(TestCase):
 
     @override_settings(GRAIDE_CAPABILITIES=WITH_AGENT)
     def test_repository_level_uses_agent_backend(self):
-        run, by_level, _ = self.run_template()
+        backend = mock.Mock(side_effect=fake_agent)
+        with mock.patch("grading.analysis.agent_backend", return_value=backend):
+            run, by_level, _ = self.run_template()
+        backend.assert_called_once()
+        kwargs = backend.call_args.kwargs
+        self.assertEqual(kwargs["model"], "test-model:1b")
+        self.assertEqual(Path(kwargs["repo_path"]).name, "b")
         self.assertEqual(by_level["repository"].score, Decimal("7.0"))
         self.assertEqual(by_level["repository"].justification, "agent looked at b")
         self.assertEqual(run.error, "")
